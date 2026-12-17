@@ -7,6 +7,7 @@ fake compiled graph that replays a fixed `astream_events` sequence (no LLM, no D
 import asyncio
 import json
 import uuid
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -95,12 +96,20 @@ def owned_kb(monkeypatch):
 
 
 def run_chat(user, graph, question="退款政策是什麼？"):
+    """Returns the SSE events and the session the turn was saved with (not the request session)."""
     db = FakeSession()
+
+    @asynccontextmanager
+    async def fake_db_ctx():
+        yield db
+
     request = ChatRequestModel(question=question, knowledge_base_id=uuid.uuid4())
 
     async def run():
-        response = await chat_endpoint.chat(request, db=db, current_user=user, graph=graph)
-        frames = [frame async for frame in response.body_iterator]
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(chat_endpoint, "get_db_ctx", fake_db_ctx)
+            response = await chat_endpoint.chat(request, db=FakeSession(), current_user=user, graph=graph)
+            frames = [frame async for frame in response.body_iterator]
         return [json.loads(f.removeprefix("data: ").strip()) for f in frames]
 
     events = asyncio.run(run())

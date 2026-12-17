@@ -1,4 +1,5 @@
 import json
+import uuid
 from typing import AsyncGenerator
 
 from fastapi import APIRouter
@@ -10,7 +11,7 @@ from sqlalchemy import func, select
 from app.agent.dependencies import build_initial_state, get_compiled_graph
 from app.agent.runtime_config import get_agent_config
 from app.core.logging import get_logger
-from app.db.session import get_db
+from app.db.session import get_db, get_db_ctx
 from app.models.asistantMessage import AsistantMessage, RoleEnum
 from app.models.user import User
 from app.routing.branches.common import FINAL_ANSWER_TAG
@@ -63,6 +64,20 @@ def _is_answer_token(event: dict, node_name: str | None) -> bool:
     return node_name in ANSWER_NODES or FINAL_ANSWER_TAG in event.get("tags", [])
 
 
+async def _save_turn(user_id: uuid.UUID, knowledge_base_id: uuid.UUID, messages: list[AsistantMessage]) -> None:
+    """Append one turn to the thread, in its own short session."""
+    get_max_seq_num = select(func.max(AsistantMessage.sequence_number)).where(
+        AsistantMessage.user_id == user_id,
+        AsistantMessage.knowledge_base_id == knowledge_base_id,
+    )
+    async with get_db_ctx() as db:
+        max_seq_num = (await db.execute(get_max_seq_num)).scalar() or 0
+        for sequence_number, message in enumerate(messages, start=max_seq_num + 1):
+            message.sequence_number = sequence_number
+            db.add(message)
+        await db.commit()
+
+
 @router.post("/chat")
 async def chat(
     requestModel: ChatRequestModel,
@@ -70,15 +85,22 @@ async def chat(
     current_user: User = Depends(getCurrentUser),
     graph: CompiledStateGraph = Depends(get_compiled_graph)
 ):
-    await get_owned_knowledge_base(db, requestModel.knowledge_base_id, current_user)
+    knowledge_base_id = requestModel.knowledge_base_id
+    await get_owned_knowledge_base(db, knowledge_base_id, current_user)
+    # `get_db` keeps its session open until the response is finished, and an open transaction
+    # pins a pooled connection. End it here so a stream does not hold one for its whole
+    # duration. The commit expires `current_user`, so copy what the stream needs first.
+    user_id, tenant_id = current_user.id, current_user.tenant_id
+    await db.commit()
+
     clean_user_question = requestModel.question.strip()
     init_state = build_initial_state(
-        user_id=str(current_user.id),
-        tenant_id=str(current_user.tenant_id),
-        knowledge_base_id=str(requestModel.knowledge_base_id),
+        user_id=str(user_id),
+        tenant_id=str(tenant_id),
+        knowledge_base_id=str(knowledge_base_id),
         question=clean_user_question,
     )
-    config = get_agent_config(user_id=current_user.id, knowledge_base_id=requestModel.knowledge_base_id)
+    config = get_agent_config(user_id=user_id, knowledge_base_id=knowledge_base_id)
 
     async def event_stream() -> AsyncGenerator[str, None]:
         full_answer = ""
@@ -141,25 +163,17 @@ async def chat(
         # stream finished — persist both turns now that we have the full answer
         formatted_source_str = _format_sources(documents, sql_documents)
 
-        get_max_seq_num = select(func.max(AsistantMessage.sequence_number)).where(
-            AsistantMessage.user_id == current_user.id,
-            AsistantMessage.knowledge_base_id == requestModel.knowledge_base_id
-        )
-        max_seq_num = (await db.execute(get_max_seq_num)).scalar() or 0
-
         new_user_msg = AsistantMessage(
-            user_id=current_user.id,
-            tenant_id=current_user.tenant_id,
-            knowledge_base_id=requestModel.knowledge_base_id,
-            sequence_number=max_seq_num + 1,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            knowledge_base_id=knowledge_base_id,
             role=RoleEnum.USER,
             content=clean_user_question,
         )
         new_ai_msg = AsistantMessage(
-            user_id=current_user.id,
-            tenant_id=current_user.tenant_id,
-            knowledge_base_id=requestModel.knowledge_base_id,
-            sequence_number=max_seq_num + 2,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            knowledge_base_id=knowledge_base_id,
             role=RoleEnum.AI,
             content=full_answer,
             model=model_used,
@@ -167,11 +181,8 @@ async def chat(
             completion_tokens=output_tokens,
             sources=formatted_source_str
         )
-        db.add(new_user_msg)
-        if full_answer:
-            # a failed turn keeps the question but must not store an empty answer
-            db.add(new_ai_msg)
-        await db.commit()
+        # a failed turn keeps the question but must not store an empty answer
+        await _save_turn(user_id, knowledge_base_id, [new_user_msg, new_ai_msg] if full_answer else [new_user_msg])
 
         yield _sse({"type": "done"})
 
