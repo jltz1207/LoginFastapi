@@ -8,8 +8,10 @@ fails outside of it just like a real async driver. Sessions come from the app's 
 
 import asyncio
 import sqlite3
+import sys
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import bcrypt
 import pytest
@@ -345,3 +347,25 @@ def test_info_does_not_print_the_user(api, alice, capsys):
 
     assert api.get("/", token).status_code == 200
     assert "User object" not in capsys.readouterr().out
+
+
+# --- database errors (M10) ----------------------------------------------------------
+
+
+def test_register_does_not_leak_database_errors(api, monkeypatch):
+    logged = []
+    monkeypatch.setattr(
+        users_endpoint, "logger",
+        SimpleNamespace(exception=lambda event, **_: logged.append((event, sys.exc_info()[1]))),
+        raising=False,
+    )
+    User.__table__.drop(api.engine)
+
+    response = api.post("/register", {
+        "email": "new@example.com", "username": "new", "password": PASSWORD, "tenant_slug": "acme",
+    })
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    [(event, exc)] = logged
+    assert event == "register_failed" and "no such table" in str(exc)

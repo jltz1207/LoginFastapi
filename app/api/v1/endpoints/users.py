@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import Tenant, User
 from app.models.tenant import TenantStatus
@@ -13,6 +14,7 @@ from app.services import jwtService, getCurrentUser, ensureTenantActive
 import bcrypt
 
 router = APIRouter(tags=["Users"])
+logger = get_logger(__name__)
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
@@ -64,7 +66,9 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_db)):
     except HTTPException:
         raise
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=500, detail=f"Database error: {exc}") from exc
+        # The exception text holds the SQL and its parameters, so it only goes to the log.
+        logger.exception("register_failed")
+        raise HTTPException(status_code=500, detail="Internal server error") from exc
 
     tenant_stmt = select(Tenant).where(
         Tenant.slug == user.tenant_slug,
