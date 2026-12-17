@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import socket
+import traceback
 
 import httpx
 import pytest
@@ -57,7 +58,10 @@ def log(monkeypatch):
         def _record(self, event, **fields):
             entries.append((event, fields))
 
-        info = error = _record
+        info = _record
+
+        def exception(self, event, **fields):
+            self._record(event, exception=traceback.format_exc(), **fields)
 
     monkeypatch.setattr(error_handler, "logger", Recorder())
     monkeypatch.setattr(request_logger, "logger", Recorder())

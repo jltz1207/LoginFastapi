@@ -8,8 +8,6 @@ Why not `@app.exception_handler(Exception)`: Starlette runs that handler in
 ServerErrorMiddleware, outside every other middleware, and re-raises afterwards. The
 response would have no X-Request-ID and uvicorn would log the same traceback again.
 """
-import traceback
-
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -42,14 +40,11 @@ class UnhandledErrorMiddleware:
         try:
             await self.app(scope, receive, track_start)
         except Exception:
-            # Pass the traceback as text: with exc_info the console renderer (rich) also
-            # prints the local variables of every frame, such as a plain-text password.
-            logger.error(
+            logger.exception(
                 "request.unhandled_error",
                 method=scope["method"],
                 path=scope["path"],
                 response_started=response_started,
-                exception=traceback.format_exc(),
             )
             if response_started:
                 # The status line is already sent. Returning without the final body chunk
