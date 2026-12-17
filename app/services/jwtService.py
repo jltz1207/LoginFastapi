@@ -44,7 +44,9 @@ async def getCurrentUser(token: str = Depends(oauth2Scheme), db: AsyncSession = 
     raise credentials_exception from exc
 
   user = (await db.execute(select(User).where(User.id == user_id))).scalars().first()
-  if not user:
+  # Checked on every request, like the tenant below: disabling an account must also stop
+  # the tokens it already holds.
+  if not user or not user.is_enabled:
     raise credentials_exception
   # Checked on every request, not only at login: a token issued before the tenant was
   # suspended must stop working too.

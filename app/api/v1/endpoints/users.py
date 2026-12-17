@@ -38,6 +38,8 @@ async def login(loginModel: UserLogin, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="User not found")
 
     if bcrypt.checkpw(loginModel.password.encode('utf-8'), exist_user.hashed_password.encode('utf-8')):
+        if not exist_user.is_enabled:
+            raise HTTPException(status_code=401, detail="Account is disabled")
         await ensureTenantActive(db, exist_user.tenant_id)
         token = jwtService.createUserToken(exist_user)
         pydantic_user = UserResponse.model_validate(exist_user)

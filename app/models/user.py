@@ -52,3 +52,7 @@ class User(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )
+
+    @property
+    def is_enabled(self) -> bool:
+        return self.is_active and self.deleted_at is None

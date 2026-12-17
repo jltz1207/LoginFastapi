@@ -70,7 +70,7 @@ def _where(stmt) -> tuple[str, list]:
 
 
 def _user(**overrides):
-    fields = {"id": uuid.uuid4(), "tenant_id": uuid.uuid4(), "email": "a@example.com", "username": "alice"}
+    fields = {"id": uuid.uuid4(), "tenant_id": uuid.uuid4(), "email": "a@example.com", "username": "alice", "is_enabled": True}
     return SimpleNamespace(**(fields | overrides))
 
 

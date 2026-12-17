@@ -9,6 +9,7 @@ fails outside of it just like a real async driver. Sessions come from the app's 
 import asyncio
 import sqlite3
 import uuid
+from datetime import datetime, timezone
 
 import bcrypt
 import pytest
@@ -219,3 +220,18 @@ def test_email_given_up_and_registered_by_someone_else(api, alice):
     assert registered.status_code == 200, registered.text
 
     assert api.visible_user_ids(old_token) == {str(alice)}
+
+
+# --- inactive users (M5) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("state", [
+    {"is_active": False},
+    {"deleted_at": datetime(2026, 1, 1, tzinfo=timezone.utc)},
+])
+def test_disabled_user_is_locked_out(api, alice, state):
+    token = api.token("alice")
+    api.set_user(alice, **state)
+
+    assert api.get("/users", token).status_code == 401
+    assert api.login("alice").status_code == 401
