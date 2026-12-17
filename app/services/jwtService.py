@@ -25,6 +25,7 @@ class JwtService:
     # informational and must never be used to look the user up.
     return self.createToken({
       "sub": str(user.id),
+      "token_version": user.token_version,
       "email": user.email,
       "username": user.username,
     })
@@ -47,6 +48,8 @@ async def getCurrentUser(token: str = Depends(oauth2Scheme), db: AsyncSession = 
   # Checked on every request, like the tenant below: disabling an account must also stop
   # the tokens it already holds.
   if not user or not user.is_enabled:
+    raise credentials_exception
+  if payload.get("token_version") != user.token_version:
     raise credentials_exception
   # Checked on every request, not only at login: a token issued before the tenant was
   # suspended must stop working too.

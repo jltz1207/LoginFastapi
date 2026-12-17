@@ -174,11 +174,18 @@ async def change_email(user: UserEmailUpdate, db: AsyncSession = Depends(get_db)
 @router.post("/password", response_model=UserResponse)
 async def change_password(user: UserPasswordUpdate, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
     ensure_self(user.id, currUser)
-    exist_user = (await db.execute(select(User).filter(User.id == user.id))).scalars().first()
+    # Locked and re-read: two concurrent changes must not both write the same version, or
+    # a token issued between them would survive the second one.
+    stmt = (
+        select(User).where(User.id == user.id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    exist_user = (await db.execute(stmt)).scalars().first()
     if not exist_user:
         raise HTTPException(status_code=404, detail="User not found")
     ensure_current_password(user.current_password, exist_user)
     hashed_pw = hash_password(user.password)
     exist_user.hashed_password = hashed_pw
+    exist_user.token_version += 1
     await db.commit()
     return exist_user

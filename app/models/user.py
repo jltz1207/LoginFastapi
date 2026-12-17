@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import UUID, Boolean, DateTime, String, UniqueConstraint
+from sqlalchemy import UUID, Boolean, DateTime, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -31,6 +31,9 @@ class User(Base):
     last_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     hashed_password: Mapped[str] = mapped_column(String, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Copied into every JWT and compared on each request; incrementing it revokes all
+    # tokens issued so far.
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     
     created_dt: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),

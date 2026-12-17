@@ -255,3 +255,29 @@ def test_sensitive_change_needs_the_current_password(api, alice, path, change, c
     assert response.status_code == expected, response.text
     after = api.get_user(alice)
     assert (after.email, after.hashed_password) == (before.email, before.hashed_password)
+
+
+# --- token revocation (M5) ----------------------------------------------------------
+
+
+def test_password_change_revokes_older_tokens(api, alice):
+    old_tokens = [api.token("alice"), api.token("alice")]
+    response = api.post("/password", {
+        "id": str(alice), "password": "brand new", "current_password": PASSWORD,
+    }, old_tokens[0])
+    assert response.status_code == 200, response.text
+
+    assert [api.get("/users", token).status_code for token in old_tokens] == [401, 401]
+    new_token = api.login("alice", "brand new").json()["token"]
+    assert api.visible_user_ids(new_token) == {str(alice)}
+
+
+def test_token_without_a_version_is_401(api, alice):
+    assert api.get("/users", jwtService.createToken({"sub": str(alice)})).status_code == 401
+
+
+def test_rejected_password_change_keeps_tokens_valid(api, alice):
+    token = api.token("alice")
+    api.post("/password", {"id": str(alice), "password": "x", "current_password": "wrong"}, token)
+
+    assert api.visible_user_ids(token) == {str(alice)}
