@@ -7,12 +7,15 @@ from langchain_groq import ChatGroq
 from langchain_ollama import ChatOllama
 
 from app.core.config import settings
+from app.core.logging import get_logger
 from langchain_core.language_models import BaseChatModel
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from google.genai.errors import ServerError, ClientError
 from httpx import TimeoutException, ConnectError
+
+logger = get_logger(__name__)
 
 
 class LLMFactory():
@@ -25,15 +28,13 @@ class LLMFactory():
         if cached is not None:
             return cached
 
-        primary_model, fallback_model, fallback_model_2 = cls._get_base_models()
+        primary_model, *fallback_models = cls._get_base_models()
         if tools:
             primary_model = primary_model.bind_tools(tools)
-            fallback_model = fallback_model.bind_tools(tools)
-            fallback_model_2 = fallback_model_2.bind_tools(tools)
-
+            fallback_models = [model.bind_tools(tools) for model in fallback_models]
 
         resilient_model = primary_model.with_fallbacks(
-                fallbacks=[fallback_model, fallback_model_2] # without exceptions_to_handle, catch all standard model exception
+                fallbacks=fallback_models # without exceptions_to_handle, catch all standard model exception
             )
         cls._resilient_model_cache[tool_names] = resilient_model
         return resilient_model
@@ -42,7 +43,8 @@ class LLMFactory():
     # [ Next Calls ]  ──► Checks Cache (Hit!)  ───────────────────────────────────────────► Returns Models
     @staticmethod
     @functools.lru_cache(maxsize=1)
-    def _get_base_models() -> Tuple[BaseChatModel, BaseChatModel]:
+    def _get_base_models() -> Tuple[BaseChatModel, ...]:
+        """The primary model followed by one or two fallbacks."""
         primary_model = LLMFactory.create_model(
             settings.LLM_PROVIDER_TYPE,
             settings.LLM_MODEL_NAME,
@@ -57,12 +59,18 @@ class LLMFactory():
             timeout=settings.FALLBACK_LLM_TIMEOUT_SECONDS,
             max_retries=settings.FALLBACK_LLM_MAX_RETRIES,
         )
+        # The second fallback is optional. Every provider except Ollama refuses to build a
+        # client without a key, which would take the primary model down with it.
+        if not settings.FALLBACK_LLM_API_KEY_2 and settings.FALLBACK_LLM_PROVIDER_TYPE_2.upper() != "OLLAMA":
+            logger.warning("llm.second_fallback_disabled", reason="FALLBACK_LLM_API_KEY_2 is empty")
+            return primary_model, fallback_model
+
         fallback_model_2 = LLMFactory.create_model(
-            settings.FALLBACK_LLM_PROVIDER_TYPE,
-            settings.FALLBACK_LLM_MODEL_NAME,
-            settings.FALLBACK_LLM_API_KEY,
-            timeout=settings.FALLBACK_LLM_TIMEOUT_SECONDS,
-            max_retries=settings.FALLBACK_LLM_MAX_RETRIES,
+            settings.FALLBACK_LLM_PROVIDER_TYPE_2,
+            settings.FALLBACK_LLM_MODEL_NAME_2,
+            settings.FALLBACK_LLM_API_KEY_2,
+            timeout=settings.FALLBACK_LLM_TIMEOUT_SECONDS_2,
+            max_retries=settings.FALLBACK_LLM_MAX_RETRIES_2,
         )
         return primary_model, fallback_model, fallback_model_2
 
@@ -113,4 +121,4 @@ class LLMFactory():
                 streaming=True
             )
 
-        raise ValueError(f"Unsupported LLM_PROVIDER_TYPE: {settings.LLM_PROVIDER_TYPE!r}")
+        raise ValueError(f"Unsupported LLM provider type: {type!r}")
