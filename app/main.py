@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.security import HTTPBearer
 from app.api.v1.api import api_router
 from app.db.session import engine
+from app.middleware.error_handler import UnhandledErrorMiddleware
 from app.middleware.request_logger import RequestLoggerMiddleware
 from app.models import Base  # Import to register models
 from app.agent.persistence.client import checkpointer_lifespan
@@ -40,6 +41,8 @@ tags_metadata = [
 ]
 
 app = FastAPI(openapi_tags=tags_metadata, lifespan=lifespan)
+# The last one added is the outermost: the logger sets the request_id the error handler uses.
+app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(RequestLoggerMiddleware)
 
 security_scheme = HTTPBearer()
