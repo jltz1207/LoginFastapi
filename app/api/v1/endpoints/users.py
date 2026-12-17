@@ -39,8 +39,7 @@ async def login(loginModel: UserLogin, db: AsyncSession = Depends(get_db)):
 
     if bcrypt.checkpw(loginModel.password.encode('utf-8'), exist_user.hashed_password.encode('utf-8')):
         await ensureTenantActive(db, exist_user.tenant_id)
-        payload = {"email": exist_user.email, "username": exist_user.username}
-        token = jwtService.createToken(payload)
+        token = jwtService.createUserToken(exist_user)
         pydantic_user = UserResponse.model_validate(exist_user)
         pydantic_user.token = token
         return pydantic_user
@@ -91,7 +90,7 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Email or username already registered") from exc
     await db.refresh(db_user)
 
-    token = jwtService.createToken({"email": user.email, "username": user.username})
+    token = jwtService.createUserToken(db_user)
     user_pydantic = UserResponse.model_validate(db_user)
     user_pydantic.token = token
     return user_pydantic

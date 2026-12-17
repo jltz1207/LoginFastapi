@@ -120,7 +120,7 @@ def test_active_tenant_passes():
 
 def test_token_stops_working_once_tenant_is_suspended():
     user = _user()
-    token = jwtService.createToken({"email": user.email, "username": user.username})
+    token = jwtService.createUserToken(user)
     # 1st query loads the user, 2nd finds no ACTIVE tenant.
     _raises(403, getCurrentUser(token=token, db=FakeSession(user, None)))
 

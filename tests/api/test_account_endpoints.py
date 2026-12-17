@@ -1,0 +1,173 @@
+"""Account endpoints driven end to end: real router, real SQL, real JWT and bcrypt.
+
+The database is an in-memory SQLite behind an `AsyncEngine`. A sync driver would hide
+`MissingGreenlet`, so every statement awaits through SQLAlchemy's greenlet bridge, which
+fails outside of it just like a real async driver. Sessions come from the app's own
+`AsyncSessionLocal`, so its options are under test as well.
+"""
+
+import asyncio
+import sqlite3
+import uuid
+
+import bcrypt
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.util import await_only
+
+from app.api.v1.endpoints import users as users_endpoint
+from app.db.session import AsyncSessionLocal, Base, get_db
+from app.models import Tenant, User
+from app.models.tenant import TenantStatus
+from app.services.jwtService import jwtService
+
+PASSWORD = "correct horse"
+
+
+def _create_tables(engine) -> None:
+    tables = [Tenant.__table__, User.__table__]
+    columns = [column for table in tables for column in table.columns]
+    server_defaults = [column.server_default for column in columns]
+    try:
+        for column in columns:
+            column.server_default = None  # gen_random_uuid() does not exist in SQLite
+        Base.metadata.create_all(engine, tables=tables)
+    finally:
+        for column, server_default in zip(columns, server_defaults):
+            column.server_default = server_default
+
+
+class Api:
+    """HTTP client plus direct database access for arranging and checking state."""
+
+    def __init__(self, client: TestClient, engine):
+        self.client = client
+        self.engine = engine
+
+    def add_tenant(self, slug: str) -> uuid.UUID:
+        tenant = Tenant(id=uuid.uuid4(), name=slug, slug=slug, status=TenantStatus.ACTIVE)
+        with Session(self.engine) as db:
+            db.add(tenant)
+            db.commit()
+            return tenant.id
+
+    def add_user(self, tenant_id: uuid.UUID, name: str) -> uuid.UUID:
+        user = User(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            email=f"{name}@example.com",
+            username=name,
+            first_name="First",
+            last_name="Last",
+            hashed_password=bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(4)).decode(),
+        )
+        with Session(self.engine) as db:
+            db.add(user)
+            db.commit()
+            return user.id
+
+    def get_user(self, user_id: uuid.UUID) -> User:
+        with Session(self.engine) as db:
+            return db.scalars(select(User).where(User.id == user_id)).one()
+
+    def set_user(self, user_id: uuid.UUID, **values) -> None:
+        with Session(self.engine) as db:
+            db.execute(update(User).where(User.id == user_id).values(**values))
+            db.commit()
+
+    def post(self, path: str, body: dict, token: str | None = None):
+        return self.client.post(f"/users{path}", json=body, headers=self._headers(token))
+
+    def get(self, path: str, token: str | None = None):
+        return self.client.get(f"/users{path}", headers=self._headers(token))
+
+    def login(self, name: str, password: str = PASSWORD):
+        return self.post("/login", {"email": f"{name}@example.com", "password": password})
+
+    def token(self, name: str) -> str:
+        response = self.login(name)
+        assert response.status_code == 200, response.text
+        return response.json()["token"]
+
+    def visible_user_ids(self, token: str) -> set[str]:
+        response = self.get("/users", token)
+        assert response.status_code == 200, response.text
+        return {user["id"] for user in response.json()}
+
+    @staticmethod
+    def _headers(token: str | None) -> dict:
+        return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+@pytest.fixture
+def api():
+    # Two engines on one in-memory database: direct access for the test itself, and the
+    # app's side, which must only be used the way an async driver allows.
+    connection = sqlite3.connect(":memory:", check_same_thread=False)
+    sync_engine = create_engine("sqlite://", creator=lambda: connection, poolclass=StaticPool)
+    async_side = create_engine("sqlite://", creator=lambda: connection, poolclass=StaticPool)
+    _create_tables(sync_engine)
+    async_side.dialect.is_async = True
+
+    @event.listens_for(async_side, "before_cursor_execute")
+    def _await_like_an_async_driver(*_):
+        await_only(asyncio.sleep(0))
+
+    async_engine = AsyncEngine(async_side)
+
+    async def override_get_db():
+        async with AsyncSessionLocal(bind=async_engine) as session:
+            yield session
+
+    app = FastAPI()
+    app.include_router(users_endpoint.router, prefix="/users")
+    app.dependency_overrides[get_db] = override_get_db
+    yield Api(TestClient(app, raise_server_exceptions=False), sync_engine)
+    connection.close()
+
+
+@pytest.fixture
+def alice(api):
+    return api.add_user(api.add_tenant("acme"), "alice")
+
+
+# --- token identity (H1) ------------------------------------------------------------
+
+
+def test_old_token_does_not_follow_its_email_to_another_user(api, alice):
+    token = api.token("alice")
+    api.set_user(alice, email="alice.new@example.com")
+    victim = api.add_user(api.add_tenant("globex"), "victim")
+    api.set_user(victim, email="alice@example.com")
+
+    assert api.visible_user_ids(token) == {str(alice)}
+
+
+@pytest.mark.parametrize("claims", [
+    {"email": "alice@example.com", "username": "alice"},  # tokens issued before `sub` existed
+    {"sub": "not-a-uuid"},
+    {"sub": ""},
+    {"sub": 123},
+    {"sub": "5b1c2c0e-0000-4000-8000-000000000000"},  # no such user
+])
+def test_token_without_a_valid_sub_is_401(api, alice, claims):
+    assert api.get("/users", jwtService.createToken(claims)).status_code == 401
+
+
+def test_garbage_token_is_401(api):
+    assert api.get("/users", "garbage").status_code == 401
+
+
+def test_token_from_register_identifies_the_new_user(api):
+    api.add_tenant("acme")
+    response = api.post("/register", {
+        "email": "new@example.com", "username": "new", "password": PASSWORD, "tenant_slug": "acme",
+    })
+
+    assert response.status_code == 200, response.text
+    assert api.visible_user_ids(response.json()["token"]) == {response.json()["id"]}

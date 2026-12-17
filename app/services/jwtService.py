@@ -1,6 +1,8 @@
+import uuid
+
 from app.core import settings
 from datetime import datetime, timedelta, timezone
-from jose import jwt
+from jose import JWTError, jwt
 from fastapi.security import OAuth2PasswordBearer
 from fastapi import Depends, HTTPException, status
 from app.db import get_db
@@ -18,6 +20,15 @@ class JwtService:
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
+  def createUserToken(self, user: User) -> str:
+    # `sub` is the only identity claim. Email and username can change hands, so they are
+    # informational and must never be used to look the user up.
+    return self.createToken({
+      "sub": str(user.id),
+      "email": user.email,
+      "username": user.username,
+    })
+
 jwtService = JwtService()
 
 async def getCurrentUser(token: str = Depends(oauth2Scheme), db: AsyncSession = Depends(get_db)):
@@ -28,13 +39,11 @@ async def getCurrentUser(token: str = Depends(oauth2Scheme), db: AsyncSession = 
     )
   try:
     payload = jwt.decode(token, settings.SECRET_KEY, algorithms=settings.ALGORITHM)
-    payloadEmail = payload.get("email")
-    if not payloadEmail:
-      raise credentials_exception
-  except:
-    raise credentials_exception
+    user_id = uuid.UUID(payload.get("sub") or "")
+  except (JWTError, ValueError) as exc:
+    raise credentials_exception from exc
 
-  user = (await db.execute(select(User).where(User.email == payloadEmail))).scalars().first()
+  user = (await db.execute(select(User).where(User.id == user_id))).scalars().first()
   if not user:
     raise credentials_exception
   # Checked on every request, not only at login: a token issued before the tenant was
