@@ -24,7 +24,7 @@ uv run alembic upgrade head
 
 ## Environment Variables
 
-Active env file is `.env.dev` (local) or `.env.prod` (set `APP_ENV=prod`). Loaded at startup via `load_dotenv` in `app/main.py` before any LangChain imports.
+Active env file is `.env.dev` (local) or `.env.prod` (set `APP_ENV=prod`). Loaded at startup via `load_dotenv` in `app/main.py` before any LangChain imports. The file is optional: real environment variables take precedence, and the Docker image contains no `.env*` file (`.dockerignore`), so containers get their values from `--env-file` / compose `env_file`.
 
 Key variables (all in `.env.dev`):
 ```
@@ -33,6 +33,13 @@ GEMINI_API_KEY=...
 LLM_PROVIDER_TYPE=GEMINI          # GEMINI | OPENAI
 LLM_MODEL_NAME=gemini-3.5-flash
 LLM_API_KEY=...
+FALLBACK_LLM_PROVIDER_TYPE=DEEPSEEK     # first fallback: required, also needs _MODEL_NAME and _API_KEY
+FALLBACK_LLM_MODEL_NAME=deepseek-v4-flash
+FALLBACK_LLM_API_KEY=...
+FALLBACK_LLM_PROVIDER_TYPE_2=DEEPSEEK   # second fallback: skipped when its key is empty (except OLLAMA)
+FALLBACK_LLM_MODEL_NAME_2=deepseek-v4-flash
+FALLBACK_LLM_API_KEY_2=...
+SQL_ECHO=false                     # true logs every SQL statement; bound parameters stay hidden
 EMBEDDING_PROVIDE_TYPE=GEMINI
 EMBEDDING_MODEL=gemini-embedding-001
 COLLECTION_NAME=user_knowledge_base
