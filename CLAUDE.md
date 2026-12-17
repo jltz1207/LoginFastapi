@@ -92,9 +92,7 @@ START → retrieve_docs → grade_docs
 
 ### RAG Pipeline (`app/rag/`)
 
-Two parallel RAG paths exist:
-1. **Agent path** (active): nodes in `app/agent/nodes/` call `app/rag/retriever.py`, `app/rag/chains/grade_source_chain.py`, `app/rag/chains/qa_prompt_chain.py`, etc.
-2. **Legacy LCEL path** (`app/rag/pipelines.py`): a simple `RunnablePassthrough` chain used by `POST /api/v1/knowledgeBases/query`. This path hardcodes the model and does not use the checkpointer.
+The agent graph is the only RAG path: nodes in `app/agent/nodes/` call `app/rag/retriever/`, `app/rag/reranker/`, `app/rag/chains/grade_source_chain.py` and `app/rag/chains/condense_question_chain.py`, and format `QA_PROMPT` directly. To ask a question, use `POST /api/v1/chats/chat`.
 
 Prompt objects live in `app/rag/prompts/` as module-level constants (e.g. `CONDENSE_PROMPT`, `QA_PROMPT`, `GRADE_SOURCE_PROMPT`). Always import the constant from `app.rag.prompts`, not the module itself — importing the module causes a LangChain `TypeError`.
 
