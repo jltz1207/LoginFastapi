@@ -7,6 +7,7 @@ from langchain_core.documents import Document as LCDocument
 
 from app.ingestion.processor import ERROR_MESSAGE_MAX_CHARS, build_raw_text, chunk_id, process_document
 from app.models.document import IngestionStatus
+from app.rag.loaders.base_loader import base_loader
 from app.vectorstore.StoreIndexer import StoreIndexer
 
 from ingestion_fakes import (
@@ -87,6 +88,30 @@ def test_loader_failure_marks_failed_without_touching_chroma():
     assert row.error_message == "ValueError: corrupt pdf"
     assert not row.indexed
     assert all_records(deps.store_indexer) == []
+
+
+def test_markdown_upload_reaches_indexed_with_the_real_loader():
+    text = "# 退款政策\n\n客戶可在 30 天內申請退款。\n\n" + "每筆申請都需要保留收據。" * 100
+    record, repo, storage = _setup(text)
+    deps = make_deps(repo, storage=storage)
+    deps.load = base_loader.load
+
+    result = _run(record.id, deps)
+
+    row = repo.rows[record.id]
+    assert (result, row.error_message) == (IngestionStatus.INDEXED, None)
+    assert row.raw_text == text
+    assert row.chunk_count == len(all_records(deps.store_indexer)) > 1
+
+
+def test_non_utf8_markdown_fails_with_readable_message():
+    record, repo, storage = _setup("unused")
+    storage.download = lambda bucket, key: "退款政策".encode("big5")
+    deps = make_deps(repo, storage=storage)
+    deps.load = base_loader.load
+
+    assert _run(record.id, deps) == IngestionStatus.FAILED
+    assert "not valid UTF-8" in repo.rows[record.id].error_message
 
 
 def test_unsupported_extension_fails_with_readable_message():
