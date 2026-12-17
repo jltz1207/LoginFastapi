@@ -8,6 +8,7 @@ from app.db.session import get_db
 from app.models import Tenant, User
 from app.models.tenant import TenantStatus
 from app.schemas import UserCreate, UserResponse, UserUpdate, UserLogin
+from app.schemas.users import UserEmailUpdate, UserPasswordUpdate
 from app.services import jwtService, getCurrentUser, ensureTenantActive
 import bcrypt
 
@@ -15,6 +16,12 @@ router = APIRouter(tags=["Users"])
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode(), hashed_password.encode())
+    except ValueError:  # bcrypt raises for passwords longer than 72 bytes
+        return False
 
 
 @router.post("/login", response_model=UserResponse)
@@ -37,7 +44,7 @@ async def login(loginModel: UserLogin, db: AsyncSession = Depends(get_db)):
     if not exist_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    if bcrypt.checkpw(loginModel.password.encode('utf-8'), exist_user.hashed_password.encode('utf-8')):
+    if verify_password(loginModel.password, exist_user.hashed_password):
         if not exist_user.is_enabled:
             raise HTTPException(status_code=401, detail="Account is disabled")
         await ensureTenantActive(db, exist_user.tenant_id)
@@ -110,6 +117,12 @@ def ensure_self(user_id: UUID, currUser: User) -> None:
         raise HTTPException(status_code=403, detail="Not allowed to modify another user")
 
 
+def ensure_current_password(current_password: str, user: User) -> None:
+    # 403, not 401: the token is fine, so clients must not treat this as a lost session.
+    if not verify_password(current_password, user.hashed_password):
+        raise HTTPException(status_code=403, detail="Current password is incorrect")
+
+
 @router.get("/user/{user_id}", response_model=UserResponse)
 async def get_user(user_id: UUID, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
     stmt = select(User).where(User.id == user_id, User.tenant_id == currUser.tenant_id)
@@ -144,11 +157,12 @@ async def update_user(user: UserUpdate, db: AsyncSession = Depends(get_db), curr
     return exist_user
 
 @router.post("/email", response_model=UserResponse)
-async def change_email(user: UserUpdate, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
+async def change_email(user: UserEmailUpdate, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
     ensure_self(user.id, currUser)
     exist_user = (await db.execute(select(User).where(User.id == user.id))).scalars().first()
     if not exist_user:
         raise HTTPException(status_code=404, detail="User not found")
+    ensure_current_password(user.current_password, exist_user)
     check_email = (await db.execute(select(User).where(User.id != user.id, User.email == user.email))).scalars().first()
     if check_email:
         raise HTTPException(status_code=500, detail="Used email")
@@ -158,11 +172,12 @@ async def change_email(user: UserUpdate, db: AsyncSession = Depends(get_db), cur
 
 
 @router.post("/password", response_model=UserResponse)
-async def change_password(user: UserUpdate, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
+async def change_password(user: UserPasswordUpdate, db: AsyncSession = Depends(get_db), currUser: User = Depends(getCurrentUser)):
     ensure_self(user.id, currUser)
     exist_user = (await db.execute(select(User).filter(User.id == user.id))).scalars().first()
     if not exist_user:
         raise HTTPException(status_code=404, detail="User not found")
+    ensure_current_password(user.current_password, exist_user)
     hashed_pw = hash_password(user.password)
     exist_user.hashed_password = hashed_pw
     await db.commit()

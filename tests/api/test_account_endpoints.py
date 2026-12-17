@@ -235,3 +235,23 @@ def test_disabled_user_is_locked_out(api, alice, state):
 
     assert api.get("/users", token).status_code == 401
     assert api.login("alice").status_code == 401
+
+
+# --- current password (M5) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("path, change", [
+    ("/email", {"email": "new@example.com"}),
+    ("/password", {"password": "brand new"}),
+])
+@pytest.mark.parametrize("current_password, expected", [
+    ({"current_password": "wrong"}, 403),
+    ({}, 422),
+])
+def test_sensitive_change_needs_the_current_password(api, alice, path, change, current_password, expected):
+    before = api.get_user(alice)
+    response = api.post(path, {"id": str(alice), **change, **current_password}, api.token("alice"))
+
+    assert response.status_code == expected, response.text
+    after = api.get_user(alice)
+    assert (after.email, after.hashed_password) == (before.email, before.hashed_password)

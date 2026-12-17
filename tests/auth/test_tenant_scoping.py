@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints import users as users_endpoint
 from app.models.tenant import TenantStatus
-from app.schemas.users import UserCreate, UserLogin, UserUpdate
+from app.schemas.users import UserCreate, UserEmailUpdate, UserLogin, UserPasswordUpdate, UserUpdate
 from app.services.jwtService import ensureTenantActive, getCurrentUser, jwtService
 from app.services.knowledgeBaseService import get_owned_knowledge_base
 
@@ -145,14 +145,13 @@ def test_get_user_is_scoped_to_caller_tenant():
     assert caller.tenant_id in _where(db.statements[0])[1]
 
 
-@pytest.mark.parametrize("handler", [
-    users_endpoint.update_user,
-    users_endpoint.change_email,
-    users_endpoint.change_password,
+@pytest.mark.parametrize("handler, other", [
+    (users_endpoint.update_user, UserUpdate(id=uuid.uuid4(), username="b")),
+    (users_endpoint.change_email, UserEmailUpdate(id=uuid.uuid4(), email="b@example.com", current_password="x")),
+    (users_endpoint.change_password, UserPasswordUpdate(id=uuid.uuid4(), password="x", current_password="x")),
 ])
-def test_cannot_modify_another_user(handler):
+def test_cannot_modify_another_user(handler, other):
     db = FakeSession()
-    other = UserUpdate(id=uuid.uuid4(), email="b@example.com", username="b", first_name="b", last_name="b", password="x")
 
     _raises(403, handler(user=other, db=db, currUser=_user()))
     assert db.statements == []

@@ -21,11 +21,21 @@ class UserCreate(UserBase):
 # Model for updating user info (request body)
 class UserUpdate(BaseModel):
     id: UUID
-    email: Optional[EmailStr] = None
     username: Optional[str] = None
     first_name: Optional[str] = None # can be none
     last_name: Optional[str] = None # can be none
-    password: Optional[str] = None
+
+# Changing a credential needs the current password, so a stolen token alone is not
+# enough to take the account over.
+class UserEmailUpdate(BaseModel):
+    id: UUID
+    email: EmailStr
+    current_password: str
+
+class UserPasswordUpdate(BaseModel):
+    id: UUID
+    password: str  # the new password
+    current_password: str
 
 # Model for user login (request body)
 class UserLogin(BaseModel):
