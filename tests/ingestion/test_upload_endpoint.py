@@ -126,8 +126,21 @@ def test_failed_commit_removes_the_stored_file(env, user):
         _upload(db, user, _file())
 
     assert exc.value.status_code == 500
+    assert exc.value.detail == "Internal server error"
     assert env.calls.deleted == [f"tenants/{user.tenant_id}/notes.md"]
     assert env.calls.notified == 0
+
+
+def test_unexpected_upload_error_is_a_generic_500(env, user, monkeypatch):
+    def broken_upload(*args):
+        raise RuntimeError("bucket=secret")
+
+    monkeypatch.setattr(kb_endpoint, "upload_file", broken_upload)
+
+    with pytest.raises(HTTPException) as exc:
+        _upload(FakeSession(), user, _file())
+
+    assert (exc.value.status_code, exc.value.detail) == (500, "Internal server error")
 
 
 def _document(user, **overrides):
