@@ -10,12 +10,16 @@ services:
     volumes:
      - .:/app
      - /app/.venv/
+     # Named volumes, because the container user (uid 10001) may not write to the host directory
+     - loginapi-chroma:/app/chroma_data
+     - loginapi-storages:/app/storages
+     - loginapi-flashrank:/home/app/.cache/flashrank
     networks:
      - loginapi-network
     depends_on:
       loginapi-postgres:
         condition: service_healthy
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   loginapi-postgres:
     image: postgres:16-alpine
     container_name: loginapi-postgres-v2
@@ -38,6 +42,9 @@ services:
       start_period: 10s 
 volumes:
   loginapi-appdata:
+  loginapi-chroma:
+  loginapi-storages:
+  loginapi-flashrank:
   loginapi-pgdata:
 networks:
   loginapi-network:
