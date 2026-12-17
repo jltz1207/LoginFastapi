@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Dummy values only: no job needs a repository secret, and no test may reach a real service.
+env:
+  SECRET_KEY: ci-dummy-secret-key-not-used-anywhere-else
+  LANGCHAIN_TRACING_V2: "false"
+  UV_VERSION: "0.11.10"
+  PYTHON_VERSION: "3.12"
+
+# Actions are pinned to the commit of the release named in the comment.
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Port 1 on purpose: a unit test that opens a connection must fail.
+      DATABASE_URL: postgresql+psycopg://u:p@127.0.0.1:1/none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run --frozen python -m pytest -q
+
+  integration:
+    name: Migrations and PostgreSQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine # same version as docker-compose.yml
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: asistai_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d asistai_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://ci:ci@127.0.0.1:5432/asistai_test
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci@127.0.0.1:5432/asistai_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen
+      # Two branches that each add a migration from the same parent merge without a git conflict.
+      - name: Check that there is exactly one Alembic head
+        shell: bash
+        run: |
+          heads="$(uv run --frozen alembic heads)"
+          echo "$heads"
+          count="$(grep -c '(head)' <<< "$heads" || true)"
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected one Alembic head, found $count. Point the newer migration's down_revision at the other one."
+            exit 1
+          fi
+      - name: Upgrade an empty database
+        run: uv run --frozen alembic upgrade head
+      - name: Run the integration tests
+        run: uv run --frozen python -m pytest -q tests/integration
+
+  # Report-only: findings show up as a warning and in the job summary, but do not fail the build.
+  # To make it blocking, delete `continue-on-error: true` from the "Audit" step (and the
+  # "Report" step, which is then redundant). Accept a known finding with `--ignore-vuln <ID>`.
+  dependency-audit:
+    name: Dependency audit (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PIP_AUDIT_VERSION: "2.10.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Audit
+        id: audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt --quiet --output-file "$RUNNER_TEMP/requirements.txt"
+          uvx "pip-audit@$PIP_AUDIT_VERSION" --requirement "$RUNNER_TEMP/requirements.txt" \
+            --disable-pip --require-hashes --progress-spinner off --format markdown --desc off \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report
+        if: steps.audit.outcome == 'failure'
+        run: echo "::warning::pip-audit found vulnerable dependencies or could not run. See the Audit step."
+
+  # Report-only. To make it blocking:
+  #   1. Rotate every real credential it finds. Removing the file is not enough: the scan
+  #      covers the whole git history.
+  #   2. List the fingerprints of the handled findings in a `.gitleaksignore` file.
+  #   3. Delete `continue-on-error: true` from the "Scan" step.
+  secret-scan:
+    name: Secret scan (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # From gitleaks_8.30.1_checksums.txt of the official release.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan
+        id: scan
+        continue-on-error: true
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --output gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git "$GITHUB_WORKSPACE" --redact=100 --no-banner \
+            --report-format json --report-path gitleaks.json
+      # Prints where a finding is, never its value. The report file is redacted as well.
+      - name: Report
+        if: always()
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/gitleaks.json"
+          if [ ! -f "$report" ]; then
+            echo "::warning::The secret scan did not finish. See the Scan step."
+            exit 0
+          fi
+          count="$(jq length "$report")"
+          {
+            echo "### gitleaks: $count finding(s)"
+            jq -r '.[] | "- \(.RuleID): `\(.File):\(.StartLine)` in \(.Commit[0:12])"' "$report"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ]; then
+            echo "::warning::gitleaks found $count possible secret(s). Rotate the real ones."
+          fi
