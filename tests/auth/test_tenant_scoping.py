@@ -177,7 +177,7 @@ def test_username_login_requires_tenant_slug():
 
 def test_username_login_is_scoped_by_tenant_slug():
     db = FakeSession(None)
-    _raises(404, users_endpoint.login(UserLogin(username="alice", tenant_slug="acme", password="x"), db=db))
+    _raises(401, users_endpoint.login(UserLogin(username="alice", tenant_slug="acme", password="x"), db=db))
     stmt = db.statements[0]
     assert "tenants" in str(stmt) and "acme" in _where(stmt)[1]
 

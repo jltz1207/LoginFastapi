@@ -281,3 +281,67 @@ def test_rejected_password_change_keeps_tokens_valid(api, alice):
     api.post("/password", {"id": str(alice), "password": "x", "current_password": "wrong"}, token)
 
     assert api.visible_user_ids(token) == {str(alice)}
+
+
+# --- login errors (L2) --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("identity", [
+    {"email": "nobody@example.com"},
+    {"username": "nobody", "tenant_slug": "acme"},
+    {"username": "alice", "tenant_slug": "no-such-tenant"},
+])
+def test_unknown_user_looks_like_a_wrong_password(api, alice, monkeypatch, identity):
+    hash_checks = []
+    real_checkpw = bcrypt.checkpw
+    monkeypatch.setattr(bcrypt, "checkpw", lambda *args: hash_checks.append(1) or real_checkpw(*args))
+
+    wrong_password = api.login("alice", "wrong")
+    assert (wrong_password.status_code, len(hash_checks)) == (401, 1)
+    unknown_user = api.post("/login", {**identity, "password": PASSWORD})
+    # Same response and the same bcrypt work, so neither content nor timing tells them apart.
+    assert (unknown_user.status_code, len(hash_checks)) == (401, 2)
+    assert unknown_user.json() == wrong_password.json()
+
+
+def test_password_too_long_for_bcrypt_is_a_wrong_password(api, alice):
+    assert api.login("alice", "x" * 100).status_code == 401
+
+
+# --- missing fields (L5) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/login", {"password": PASSWORD}),
+    ("/login", {"username": "", "password": PASSWORD}),
+    ("/login", {"email": "alice@example.com"}),
+    ("/register", {"email": "new@example.com"}),
+    ("/update", {"username": "alice2"}),
+    ("/update", {"username": None}),
+    ("/email", {"current_password": PASSWORD}),
+    ("/password", {"current_password": PASSWORD}),
+])
+def test_missing_required_field_is_422(api, alice, path, body):
+    needs_id = path in ("/email", "/password") or body == {"username": None}
+    body = {"id": str(alice), **body} if needs_id else body
+    assert api.post(path, body, api.token("alice")).status_code == 422
+
+
+def test_update_leaves_omitted_fields_unchanged(api, alice):
+    token = api.token("alice")
+
+    assert api.post("/update", {"id": str(alice), "username": "alice2"}, token).status_code == 200
+    saved = api.get_user(alice)
+    assert (saved.username, saved.first_name, saved.last_name) == ("alice2", "First", "Last")
+
+    assert api.post("/update", {"id": str(alice), "first_name": None}, token).status_code == 200
+    saved = api.get_user(alice)
+    assert (saved.username, saved.first_name, saved.last_name) == ("alice2", None, "Last")
+
+
+def test_info_does_not_print_the_user(api, alice, capsys):
+    token = api.token("alice")
+    capsys.readouterr()
+
+    assert api.get("/", token).status_code == 200
+    assert "User object" not in capsys.readouterr().out

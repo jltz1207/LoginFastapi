@@ -23,15 +23,15 @@ def verify_password(password: str, hashed_password: str) -> bool:
     except ValueError:  # bcrypt raises for passwords longer than 72 bytes
         return False
 
+# Checked when the user does not exist, so that login takes the same time either way.
+DUMMY_PASSWORD_HASH = hash_password("no such user")
+
 
 @router.post("/login", response_model=UserResponse)
 async def login(loginModel: UserLogin, db: AsyncSession = Depends(get_db)):
-    if not loginModel.email and not loginModel.username:
-        raise HTTPException(status_code=500, detail="Username/Email is required")
-
     if loginModel.email:
         stmt = select(User).where(User.email == loginModel.email)
-    elif loginModel.username:
+    else:
         # username is only unique within a tenant, so it needs the tenant to pick one user.
         if not loginModel.tenant_slug:
             raise HTTPException(status_code=400, detail="tenant_slug is required when logging in with username")
@@ -41,19 +41,18 @@ async def login(loginModel: UserLogin, db: AsyncSession = Depends(get_db)):
             .where(User.username == loginModel.username, Tenant.slug == loginModel.tenant_slug)
         )
     exist_user = (await db.execute(stmt)).scalars().first()
-    if not exist_user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    if verify_password(loginModel.password, exist_user.hashed_password):
-        if not exist_user.is_enabled:
-            raise HTTPException(status_code=401, detail="Account is disabled")
-        await ensureTenantActive(db, exist_user.tenant_id)
-        token = jwtService.createUserToken(exist_user)
-        pydantic_user = UserResponse.model_validate(exist_user)
-        pydantic_user.token = token
-        return pydantic_user
-    else:
-        raise HTTPException(status_code=500, detail="wrong username/password")
+    password_ok = verify_password(
+        loginModel.password, exist_user.hashed_password if exist_user else DUMMY_PASSWORD_HASH
+    )
+    if not exist_user or not password_ok:
+        raise HTTPException(status_code=401, detail="Wrong username/email or password")
+    if not exist_user.is_enabled:
+        raise HTTPException(status_code=401, detail="Account is disabled")
+    await ensureTenantActive(db, exist_user.tenant_id)
+    token = jwtService.createUserToken(exist_user)
+    pydantic_user = UserResponse.model_validate(exist_user)
+    pydantic_user.token = token
+    return pydantic_user
 
 @router.post("/register", response_model=UserResponse)
 async def register(user: UserCreate, db: AsyncSession = Depends(get_db)):
@@ -106,7 +105,6 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_db)):
 
 @router.get("/")
 async def getInfo(currUser: UserResponse = Depends(getCurrentUser)):
-    print(currUser)
     return {"message": "Hello from HK AI Backend"}
 
 
@@ -144,15 +142,15 @@ async def update_user(user: UserUpdate, db: AsyncSession = Depends(get_db), curr
     exist_user = (await db.execute(select(User).filter(User.id == user.id))).scalars().first()
     if not exist_user:
         raise HTTPException(status_code=404, detail="User not found")
-    exist_user.first_name = user.first_name
-    exist_user.last_name = user.last_name
-    exist_user.full_name = exist_user.first_name + " " + exist_user.last_name
-    username_stmt = select(User.id).where(
-        User.tenant_id == exist_user.tenant_id, User.username == user.username, User.id != exist_user.id
-    )
-    if (await db.execute(username_stmt)).first():
-        raise HTTPException(status_code=400, detail="Username already taken in this tenant")
-    exist_user.username = user.username
+    changes = user.model_dump(exclude_unset=True, exclude={"id"})
+    if "username" in changes:
+        username_stmt = select(User.id).where(
+            User.tenant_id == exist_user.tenant_id, User.username == user.username, User.id != exist_user.id
+        )
+        if (await db.execute(username_stmt)).first():
+            raise HTTPException(status_code=400, detail="Username already taken in this tenant")
+    for field, value in changes.items():
+        setattr(exist_user, field, value)
     await db.commit()
     return exist_user
 
