@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import JSON, UUID, DateTime, Enum, Integer, String
+from sqlalchemy import JSON, UUID, DateTime, Enum, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -24,6 +24,16 @@ class MsgStatusEnum(str, enum.Enum):
 
 class AsistantMessage(Base):
     __tablename__ = "AsistantMessages"
+    # `sequence_number` is assigned as max + 1, so two turns saved at once can pick the same
+    # one. The endpoint retries when this constraint rejects the second.
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "knowledge_base_id",
+            "sequence_number",
+            name="uq_AsistantMessages_user_id_knowledge_base_id_sequence_number",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

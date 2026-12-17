@@ -3,6 +3,8 @@
 import asyncio
 import json
 import uuid
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -127,3 +129,89 @@ def test_more_concurrent_streams_than_pool_connections(chat_app):
     results = asyncio.run(run())
 
     assert all(events[-1] == {"type": "done"} for events in results)
+
+
+class RacingSessions:
+    """Wraps `get_db_ctx`: another turn is saved between this turn's max() and its insert."""
+
+    def __init__(self, chat_app, races):
+        self._chat_app = chat_app
+        self.races_left = races
+        self.attempts = 0
+
+    @asynccontextmanager
+    async def __call__(self):
+        self.attempts += 1
+        async with self._chat_app.db.sessions() as session:
+            real_execute = session.execute
+
+            async def execute(stmt):
+                result = await real_execute(stmt)
+                value = result.scalar()
+                # SQLite allows one writer: end the read before the other turn commits
+                await session.rollback()
+                if self.races_left:
+                    self.races_left -= 1
+                    await self._save_other_turn((value or 0) + 1)
+                return SimpleNamespace(scalar=lambda: value)
+
+            session.execute = execute
+            yield session
+
+    async def _save_other_turn(self, sequence_number):
+        app = self._chat_app
+        async with app.db.sessions() as other:
+            other.add(
+                AsistantMessage(
+                    user_id=app.user_id, tenant_id=app.tenant_id, knowledge_base_id=app.kb_id,
+                    role=RoleEnum.USER, content="other", sequence_number=sequence_number,
+                )
+            )
+            await other.commit()
+
+
+def _run_race(chat_app, monkeypatch, races):
+    sessions = RacingSessions(chat_app, races)
+    monkeypatch.setattr(chat_endpoint, "get_db_ctx", sessions)
+
+    async def run():
+        await chat_app.seed()
+        return await chat_app.ask(), await chat_app.messages()
+
+    events, stored = asyncio.run(run())
+    return events, stored, sessions
+
+
+def test_concurrent_turns_get_different_sequence_numbers(chat_app, monkeypatch):
+    events, stored, sessions = _run_race(chat_app, monkeypatch, races=2)
+
+    assert events == [{"type": "token", "content": "ok"}, {"type": "done"}]
+    assert [(m.content, m.sequence_number) for m in stored] == [("other", 1), ("other", 2), ("hi", 3), ("ok", 4)]
+    assert sessions.attempts == 3
+
+
+def test_save_that_keeps_conflicting_sends_an_error_event(chat_app, monkeypatch):
+    events, stored, sessions = _run_race(chat_app, monkeypatch, races=1000)
+
+    assert sessions.attempts == chat_endpoint.SAVE_ATTEMPTS
+    assert [e["type"] for e in events] == ["token", "error", "done"]
+    assert "UNIQUE" not in events[1]["message"]
+    assert {m.content for m in stored} == {"other"}
+
+
+def test_database_failure_while_saving_sends_an_error_event(chat_app, monkeypatch):
+    @asynccontextmanager
+    async def broken():
+        raise OSError("db host is down")
+        yield
+
+    monkeypatch.setattr(chat_endpoint, "get_db_ctx", broken)
+
+    async def run():
+        await chat_app.seed()
+        return await chat_app.ask()
+
+    events = asyncio.run(run())
+
+    assert [e["type"] for e in events] == ["token", "error", "done"]
+    assert "db host" not in events[1]["message"]
