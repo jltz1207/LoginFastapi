@@ -171,3 +171,51 @@ def test_token_from_register_identifies_the_new_user(api):
 
     assert response.status_code == 200, response.text
     assert api.visible_user_ids(response.json()["token"]) == {response.json()["id"]}
+
+
+# --- account changes (H3) -----------------------------------------------------------
+
+
+def test_update_returns_the_saved_user(api, alice):
+    response = api.post("/update", {
+        "id": str(alice), "username": "alice2", "first_name": "A", "last_name": "B",
+    }, api.token("alice"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["username"] == "alice2"
+    saved = api.get_user(alice)
+    assert (saved.username, saved.first_name, saved.last_name) == ("alice2", "A", "B")
+
+
+def test_change_email_returns_the_saved_user(api, alice):
+    response = api.post("/email", {
+        "id": str(alice), "email": "new@example.com", "current_password": PASSWORD,
+    }, api.token("alice"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["email"] == api.get_user(alice).email == "new@example.com"
+
+
+def test_change_password_switches_the_login_password(api, alice):
+    response = api.post("/password", {
+        "id": str(alice), "password": "brand new", "current_password": PASSWORD,
+    }, api.token("alice"))
+
+    assert response.status_code == 200, response.text
+    assert api.login("alice", "brand new").status_code == 200
+    assert api.login("alice").status_code != 200
+
+
+def test_email_given_up_and_registered_by_someone_else(api, alice):
+    old_token = api.token("alice")
+    changed = api.post("/email", {
+        "id": str(alice), "email": "alice.new@example.com", "current_password": PASSWORD,
+    }, old_token)
+    assert changed.status_code == 200, changed.text
+    api.add_tenant("globex")
+    registered = api.post("/register", {
+        "email": "alice@example.com", "username": "bob", "password": PASSWORD, "tenant_slug": "globex",
+    })
+    assert registered.status_code == 200, registered.text
+
+    assert api.visible_user_ids(old_token) == {str(alice)}
