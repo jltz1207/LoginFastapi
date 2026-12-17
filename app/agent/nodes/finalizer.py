@@ -3,6 +3,7 @@ import asyncio
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import ToolMessage
 
+from app.agent.history import split_history, tokens_without_prior
 from app.agent.state import LookupAgentState
 from app.core.logging import get_logger
 from app.rag.prompts import FINALIZE_PROMPT
@@ -48,9 +49,10 @@ def make_finalize_node(plain_llm: BaseChatModel):
             f"Document {doc_number}: " + doc.content
             for doc_number, doc in enumerate(state.documents, start=1)
         )
+        prior, current = split_history(list(state.chat_history) + stubs)
         messages = FINALIZE_PROMPT.format_messages(
             context=context_str,
-            chat_history=list(state.chat_history) + stubs,
+            chat_history=prior + current,
             question=state.standalone_query or state.resolved_query or state.query,
         )
 
@@ -69,7 +71,7 @@ def make_finalize_node(plain_llm: BaseChatModel):
         return {
             "chat_history": stubs + [response],
             "model_used": metadata.get("model", "unknown model"),
-            "token_count": state.token_count + usage.get("total_tokens", 0),
+            "token_count": state.token_count + tokens_without_prior(usage, messages, prior),
         }
 
     return finalize_execution
