@@ -112,11 +112,45 @@ def test_unsupported_extension_is_400_not_500(env, user, name):
     assert env.calls.uploaded == []
 
 
-def test_too_large_is_400(env, user):
+LIMIT = 10 * 1024 * 1024
+
+
+class _CountingFile(io.BytesIO):
+    """Records what each read() asked for and how many bytes came back."""
+
+    def __init__(self, data):
+        super().__init__(data)
+        self.bytes_read = 0
+
+    def read(self, size=-1):
+        data = super().read(size)
+        self.bytes_read += len(data)
+        return data
+
+
+# `size` is what the multipart parser counted; None when it is unknown.
+@pytest.mark.parametrize("size, max_read", [(LIMIT * 2, 0), (None, LIMIT + 1)])
+def test_too_large_is_400_without_reading_it_all(env, user, size, max_read):
+    raw = _CountingFile(b"x" * (LIMIT * 2))
+
     with pytest.raises(HTTPException) as exc:
-        _upload(FakeSession(), user, _file(data=b"x" * (10 * 1024 * 1024 + 1)))
+        _upload(FakeSession(), user, UploadFile(file=raw, size=size, filename="big.md"))
 
     assert exc.value.status_code == 400
+    assert raw.bytes_read <= max_read
+    assert env.calls.uploaded == []
+
+
+@pytest.mark.parametrize("size", [LIMIT, None])
+def test_exactly_the_limit_is_accepted(env, user, size):
+    db = FakeSession()
+
+    _upload(db, user, UploadFile(
+        file=io.BytesIO(b"x" * LIMIT), size=size, filename="big.md",
+        headers=Headers({"content-type": "text/markdown"}),
+    ))
+
+    assert db.added[0].file_size_bytes == LIMIT
 
 
 def test_failed_commit_removes_the_stored_file(env, user):

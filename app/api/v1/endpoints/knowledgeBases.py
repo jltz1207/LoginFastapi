@@ -27,6 +27,8 @@ router = APIRouter(tags=["KnowledgeBases"])
 # Exception text goes to the log only: it can hold SQL, hosts or storage paths.
 INTERNAL_ERROR_DETAIL = "Internal server error"
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 
 @router.post("/create", response_model=KnowledgeBaseCreateResponse)
 async def createKnowledgeBase(requestModel: KnowledgeBaseCreateRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
@@ -66,8 +68,10 @@ async def uploadDocument(file: UploadFile = File(...), knowledge_base_id: str = 
     if file_ext not in base_loader.SUPPORTED_EXTENSIONS:
       raise HTTPException(status_code=400, detail="File extension not allowed.")
 
-    file_bytes = await file.read()
-    if len(file_bytes) > 10 * 1024 * 1024: # 10 MB
+    # `size` can be None, so the read is capped too: one byte over the limit is enough to know.
+    too_large = file.size is not None and file.size > MAX_UPLOAD_BYTES
+    file_bytes = b"" if too_large else await file.read(MAX_UPLOAD_BYTES + 1)
+    if too_large or len(file_bytes) > MAX_UPLOAD_BYTES:
       raise HTTPException(status_code=400, detail="File size is too large. Limit: 10MB.")
 
     # Stored before the row exists: the worker reads the file back from storage.
