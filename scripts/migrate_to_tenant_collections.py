@@ -140,7 +140,7 @@ def load_ownership(database_url: str) -> tuple[dict[str, str], dict[str, tuple[s
             kbs = conn.execute(text('SELECT id, user_id, tenant_id FROM "AsistantKnowledgeBases"')).all()
     finally:
         engine.dispose()
-    # Chroma metadata stores ids as str (see docs/id-type-convention-20260827.md).
+    # Chroma metadata stores ids as str (see docs/conventions/id-type-convention-20260827.md).
     user_to_tenant = {str(user_id): str(tenant_id) for user_id, tenant_id in users}
     kb_owners = {str(kb_id): (str(user_id), str(tenant_id)) for kb_id, user_id, tenant_id in kbs}
     return user_to_tenant, kb_owners

@@ -8,7 +8,7 @@
                                            reduce ─► documents.summary
 
 短文件（只有一個 section）直接 reduce，只花一次 call。
-設計背景見 docs/route/global/document-summary-storage-20261007.md。
+設計背景見 docs/decisions/0002-document-summary-in-sql-20261007.md。
 """
 
 from __future__ import annotations

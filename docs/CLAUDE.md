@@ -1,5 +1,22 @@
 # docs/ conventions
 
+`docs/design/` (plans and code reviews) has its own rules in `docs/design/CLAUDE.md`, which override this file where they differ.
+
+## Where a new doc goes
+
+Pick the folder by what the doc answers, then add it to the index in `docs/README.md`:
+
+| Folder | Put a doc here when it… |
+|---|---|
+| `architecture/<feature>/` | describes one end-to-end flow of the current system (one flow per file; index in `architecture/README.md`) |
+| `modules/<app module>/` | walks through or analyses one module's code. Subfolders mirror `app/` (`routing/router`, `routing/branches`, `rag`, `vectorstore`, `ingestion`); add a new one only for a new `app/` module |
+| `decisions/` | records why one option was chosen over another (ADR). Name it `NNNN-<decision>-YYYYMMDD.md` with the next free number. Once written, don't rewrite it: a later decision gets a new file that says which one it replaces |
+| `conventions/` | states a rule to follow when writing or reviewing code |
+| `design/` | tracks work: a plan or a code review (see `design/CLAUDE.md`) |
+| `learning/` | explains a library or concept with no tie to this repo's code |
+
+- A plan that produced a walkthrough or decision: the plan goes in `design/`, the walkthrough in `modules/`, the decision in `decisions/`.
+
 ## File naming: date suffix
 
 Every Markdown file under `docs/` must end with the date it was last written or updated, in `YYYYMMDD` format:
