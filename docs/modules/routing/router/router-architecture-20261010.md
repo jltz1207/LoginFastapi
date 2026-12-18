@@ -6,14 +6,14 @@
 這篇講的是：一個使用者問題進來以後，系統怎麼決定交給哪一個 branch 處理。
 
 相關筆記：
-- [MULTI_HOP 分支 walkthrough](../multi-hop/walkthrough-20261007.md)
-- [GLOBAL 分支的摘要存放位置](../global/document-summary-storage-20261007.md)
+- [MULTI_HOP 分支 walkthrough](../branches/multi-hop-walkthrough-20261007.md)
+- [GLOBAL 分支的摘要存放位置](../../../decisions/0002-document-summary-in-sql-20261007.md)
 
 ---
 
 ## 1. 全貌
 
-Router 是一張 LangGraph `StateGraph`，在 [`routed_rag.py`](../../../app/agent/graphs/routed_rag.py) 的 `RoutedGraphFactory.build()` 裡組起來：
+Router 是一張 LangGraph `StateGraph`，在 [`routed_rag.py`](../../../../app/agent/graphs/routed_rag.py) 的 `RoutedGraphFactory.build()` 裡組起來：
 
 ```mermaid
 flowchart LR
@@ -35,15 +35,15 @@ flowchart LR
 
 | 節點 | 實作 | 職責 |
 |---|---|---|
-| `resolve` | `ResolverNode` → [`QueryResolver`](../../../app/routing/resolver.py) | 把追問改寫成完整問句 |
+| `resolve` | `ResolverNode` → [`QueryResolver`](../../../../app/routing/resolver.py) | 把追問改寫成完整問句 |
 | `route` | `RouterNode` → `CascadeRouter`，失敗時用 `FallbackChainRouter` | 分類成 6 類之一 |
-| leaf × 6 | [`app/routing/branches/`](../../../app/routing/branches/)、`LookupRagGraphFactory` | 實際回答 |
+| leaf × 6 | [`app/routing/branches/`](../../../../app/routing/branches)、`LookupRagGraphFactory` | 實際回答 |
 
 ---
 
 ## 2. Taxonomy：6 類 route
 
-定義在 [`taxonomy.py`](../../../app/routing/taxonomy.py)。
+定義在 [`taxonomy.py`](../../../../app/routing/taxonomy.py)。
 
 | Route | 什麼問題 | 走到哪裡 |
 |---|---|---|
@@ -98,7 +98,7 @@ flowchart TD
 
 | | 信心不足 | 呼叫失敗 |
 |---|---|---|
-| 處理者 | [`CascadeRouter`](../../../app/routing/router/cascade.py) | [`FallbackChainRouter`](../../../app/routing/router/fallback_chain.py) |
+| 處理者 | [`CascadeRouter`](../../../../app/routing/router/cascade.py) | [`FallbackChainRouter`](../../../../app/routing/router/fallback_chain.py) |
 | 觸發條件 | 某一層的 `confidence < 0.70` | 某一層丟 exception（API timeout、quota 用完、網路錯誤） |
 | 順序 | Rule → Embedding → LLM（由快到慢） | LLM → Embedding → Rule（由準到穩） |
 | 全部失敗時 | `LOOKUP` | `LOOKUP`，`confidence=0.0` |
@@ -120,19 +120,19 @@ flowchart TD
     L -- conf < 0.70 --> DEF[LOOKUP 保底]
 ```
 
-**第一層 [`RuleRouter`](../../../app/routing/router/rule.py)**
+**第一層 [`RuleRouter`](../../../../app/routing/router/rule.py)**
 
 - 只攔語意明確的兩類：`META`（「你是誰」、「你能做什麼」）和 `METADATA`（作者、上傳日期、版本、檔案類型、日期格式）。
 - 命中給 `0.95`，沒命中給 `0.0`，交給下一層。規則層不負責猜語意模糊的問題。
 
-**第二層 [`EmbeddingRouter`](../../../app/routing/router/embedding.py)**
+**第二層 [`EmbeddingRouter`](../../../../app/routing/router/embedding.py)**
 
 - `ROUTE_EXAMPLES`：每類 6 句代表性例句（中英混合）。
 - 把 query embed 成向量，跟每類例句算 cosine similarity，取最高分的那一類；`confidence` 就是這個相似度。
 - 例句向量只在第一次呼叫時算一次，之後 cache 在 instance 上。
 - 修改 `ROUTE_EXAMPLES` 必須遞增 `ROUTER_VERSION`。
 
-**第三層 [`LLMRouter`](../../../app/routing/router/llm.py)**
+**第三層 [`LLMRouter`](../../../../app/routing/router/llm.py)**
 
 - Prompt = `_FIXED_PREFIX`（6 類定義 + 從 `ROUTE_EXAMPLES` 產生的 few-shot，模組載入時只組一次）+ query。
 - Structured output schema `_LLMRouteOutput` 只有 `route` 和 `reasoning`，**刻意不包含 confidence**。
@@ -183,7 +183,7 @@ flowchart LR
     EN --> MH[multi_hop]
 ```
 
-- 會碰知識庫或 DB 的 branch，第一行都呼叫 [`enforce_knowledge_base_id()`](../../../app/routing/branches/common.py)。它只從 state 取 `knowledge_base_id`，取不到就直接丟錯（fail fast）。
+- 會碰知識庫或 DB 的 branch，第一行都呼叫 [`enforce_knowledge_base_id()`](../../../../app/routing/branches/common.py)。它只從 state 取 `knowledge_base_id`，取不到就直接丟錯（fail fast）。
 - Router 是機率性元件，它輸出的 `filters` 就算剛好有 `knowledge_base_id`，也不能當邊界。
 - `metadata` branch 組參數時，會**最後**才寫入可信的 `knowledge_base_id`，蓋掉 extractor 可能被誘導塞進來的值。
 - `no_retrieval` 和 `meta` 不碰資料，所以不呼叫這個函式。
@@ -204,9 +204,9 @@ flowchart LR
 
 | 元件 | 用途 | 現況 |
 |---|---|---|
-| [`SemanticCache`](../../../app/routing/cache/semantic_cache.py) | 語意相近的 query 直接沿用過去的 route decision；key 包含 `tenant_id:knowledge_base_id` 和 `router_version`；門檻 `0.92`（示範值，未校準） | 沒有任何地方用到 |
-| [`PromptCache`](../../../app/routing/cache/prompt_cache.py) | 把 `_FIXED_PREFIX` 用 Gemini explicit context caching 存起來，之後只送 query | `LLMRouter` 的 `prompt_cache` 預設是 `None`；docstring 也提到前綴可能不到 Gemini 的最小 token 門檻 |
-| [`SpeculativeExecutor`](../../../app/routing/router/speculative.py) | 讓 router 和 LOOKUP 檢索同時跑；判定一致就沿用投機結果，不一致就丟掉、照正確路徑重跑 | docstring 寫明還沒接進 `StateGraph` |
+| [`SemanticCache`](../../../../app/routing/cache/semantic_cache.py) | 語意相近的 query 直接沿用過去的 route decision；key 包含 `tenant_id:knowledge_base_id` 和 `router_version`；門檻 `0.92`（示範值，未校準） | 沒有任何地方用到 |
+| [`PromptCache`](../../../../app/routing/cache/prompt_cache.py) | 把 `_FIXED_PREFIX` 用 Gemini explicit context caching 存起來，之後只送 query | `LLMRouter` 的 `prompt_cache` 預設是 `None`；docstring 也提到前綴可能不到 Gemini 的最小 token 門檻 |
+| [`SpeculativeExecutor`](../../../../app/routing/router/speculative.py) | 讓 router 和 LOOKUP 檢索同時跑；判定一致就沿用投機結果，不一致就丟掉、照正確路徑重跑 | docstring 寫明還沒接進 `StateGraph` |
 | `NoOpRouter` | Ablation 實驗用，永遠回傳 LOOKUP，讓「開 router」和「關 router」走同一段程式碼 | 要手動注入 `RouterNode(router=NoOpRouter())` |
 
 失效策略都綁在 `router_version`：修改 prompt 或例句時遞增版本號，舊的 cache entry 就不會再被命中。
@@ -217,7 +217,7 @@ flowchart LR
 
 以下是從讀程式碼推測出來的，**沒有實際執行驗證**：
 
-1. **`metadata` branch 執行時可能失敗**：[`metadata.py`](../../../app/routing/branches/metadata.py) 用 `AsyncSession.execute()` 執行裸字串，參數寫成 `%(x)s`。SQLAlchemy 一般要求用 `text()` 包起來並改用 `:x`；另外 `dict(row)` 可能要寫成 `dict(row._mapping)`。
+1. **`metadata` branch 執行時可能失敗**：[`metadata.py`](../../../../app/routing/branches/metadata.py) 用 `AsyncSession.execute()` 執行裸字串，參數寫成 `%(x)s`。SQLAlchemy 一般要求用 `text()` 包起來並改用 `:x`；另外 `dict(row)` 可能要寫成 `dict(row._mapping)`。
 2. **Rule 層可能誤判**：日期 regex `\d{4}[-/年]\d{1,2}` 和 `版本(號)?` 範圍很寬。例如「比較 2025年3月 跟 2026年3月 的營收」應該是 `MULTI_HOP`，但會以 `0.95` 被判成 `METADATA`，cascade 也會就此停下，後面兩層不會跑。
 3. **Model 寫死在程式裡**：router 和 resolver 直接用 `gemini-2.5-flash` 和 `models/text-embedding-004`，沒有經過 `LLMFactory` 或 `settings`，跟 `.env` 裡的 `LLM_MODEL_NAME`、`EMBEDDING_MODEL` 不一致。
 4. **`EmbeddingRouter` 有好幾份 instance**：`CascadeRouter`、`LLMRouter` 內部的 confidence scorer、`FallbackChainRouter` 內部各自建立一份，例句向量會分別 embed。Cascade 走到 LLM 層時，同一個 query 也會被 embed 兩次（embedding 層一次，`score_route` 一次）。

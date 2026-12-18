@@ -1,11 +1,11 @@
 # GLOBAL 分支為什麼讀遍所有摘要，以及代價
 
 > 查證日期：2026-10-13
-> 依據：閱讀 [`global_summary.py`](../../../app/routing/branches/global_summary.py) 原始碼，**未實際執行**。文中的呼叫次數是依程式邏輯推算，不是實測值。
+> 依據：閱讀 [`global_summary.py`](../../../../app/routing/branches/global_summary.py) 原始碼，**未實際執行**。文中的呼叫次數是依程式邏輯推算，不是實測值。
 
 相關筆記：
-- [`_map_reduce` 逐行導讀](map-reduce-walkthrough-20261013.md)：這些摘要進入 `_map_reduce` 後怎麼被合併
-- [文件摘要存哪裡](document-summary-storage-20261007.md)：為什麼摘要放 SQL 欄位而不放 vector store
+- [`_map_reduce` 逐行導讀](global-map-reduce-walkthrough-20261013.md)：這些摘要進入 `_map_reduce` 後怎麼被合併
+- [文件摘要存哪裡](../../../decisions/0002-document-summary-in-sql-20261007.md)：為什麼摘要放 SQL 欄位而不放 vector store
 
 ---
 
@@ -56,9 +56,9 @@ answer = await self._map_reduce(query, [s.content for s in summaries])
 
 ## 為什麼這樣設計
 
-這是**刻意的**。GLOBAL 的定義（見 [`taxonomy.py`](../../../app/routing/taxonomy.py)）是「要歸納整批文件才能回答」，例如「這些文件整體在講什麼？」。這種問題本來就沒有「相關」和「不相關」之分，每份都算數；如果先用相似度挑一部分，答案就不再是「整體」了。
+這是**刻意的**。GLOBAL 的定義（見 [`taxonomy.py`](../../../../app/routing/taxonomy.py)）是「要歸納整批文件才能回答」，例如「這些文件整體在講什麼？」。這種問題本來就沒有「相關」和「不相關」之分，每份都算數；如果先用相似度挑一部分，答案就不再是「整體」了。
 
-這也是 [文件摘要存哪裡](document-summary-storage-20261007.md) 決定把摘要放在 SQL 欄位、不放進 vector store 的原因：存取方式是「用 kb_id 撈全部」，不是「用語意找相似」。
+這也是 [文件摘要存哪裡](../../../decisions/0002-document-summary-in-sql-20261007.md) 決定把摘要放在 SQL 欄位、不放進 vector store 的原因：存取方式是「用 kb_id 撈全部」，不是「用語意找相似」。
 
 ---
 

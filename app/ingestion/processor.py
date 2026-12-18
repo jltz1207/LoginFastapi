@@ -71,7 +71,7 @@ async def process_document(document_id: uuid.UUID, attempt: int, deps: Ingestion
         logger.warning("ingestion.document_missing", document_id=str(document_id))
         return None
 
-    # Chroma metadata must be str (docs/id-type-convention-20260827.md).
+    # Chroma metadata must be str (docs/conventions/id-type-convention-20260827.md).
     tenant_id, user_id = str(doc.tenant_id), str(doc.user_id)
     knowledge_base_id, doc_id = str(doc.knowledge_base_id), str(doc.id)
     log = logger.bind(

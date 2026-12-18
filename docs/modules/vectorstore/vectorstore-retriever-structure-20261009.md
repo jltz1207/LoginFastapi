@@ -437,7 +437,7 @@ metadata = {
 }
 ```
 
-三個值都必須是 `str`——型別錯 Chroma 不會 raise，只會靜默回 0 筆。見 `docs/id-type-convention-20260827.md`。
+三個值都必須是 `str`——型別錯 Chroma 不會 raise，只會靜默回 0 筆。見 `docs/conventions/id-type-convention-20260827.md`。
 
 route 用 `asyncio.to_thread` 把 `store.add_documents(...)` 丟到 worker thread（`knowledgeBases.py:93-99`）；
 BM25 cache 的失效由 `StoreIndexer` 自己負責（2026-10-09 起，見 `docs/design/bm25-cache-staleness-20261009.md`）：

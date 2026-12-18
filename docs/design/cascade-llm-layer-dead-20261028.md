@@ -19,10 +19,10 @@ status: finished
 >
 > 2026-10-16 更新：逐層解析 rule / embedding / LLM router 後，把三份文件找到的其他問題併入 §4
 > （P1-3、P1-4、P2-2 ～ P2-6）。各問題的細節與實測程式見：
-> [rule-router](../route/cascade/rule-router-20261016.md)、
-> [embedding-router](../route/cascade/embedding-router-20261016.md)、
-> [llm-router](../route/cascade/llm-router-20261016.md)、
-> [why-llm-layer-never-wins](../route/cascade/why-llm-layer-never-wins-20261016.md)。
+> [rule-router](../modules/routing/router/rule-router-20261016.md)、
+> [embedding-router](../modules/routing/router/embedding-router-20261016.md)、
+> [llm-router](../modules/routing/router/llm-router-20261016.md)、
+> [why-llm-layer-never-wins](../modules/routing/router/why-llm-layer-never-wins-20261016.md)。
 
 ## Context
 
@@ -215,7 +215,7 @@ asyncio.run(main())
 5. 遞增 `cascade.py`、`llm.py`、`fallback_chain.py` 的 `ROUTER_VERSION`（semantic cache / prompt cache 的 key 綁版本，會自然失效）。
 
 > 附帶解決：目前 LLM 的 few-shot 與 confidence 用同一組 `ROUTE_EXAMPLES`，問題越不像範例（LLM 越有價值），
-> confidence 反而越低（[llm-router](../route/cascade/llm-router-20261016.md) §3.6）。
+> confidence 反而越低（[llm-router](../modules/routing/router/llm-router-20261016.md) §3.6）。
 > 方案 A 不再用 confidence 決定是否採用 LLM 結果，這個矛盾隨之消失；方案 B 也不再依賴範例句。
 
 ### [x] P1-1｜LLM 層不該依賴 embedding API 才能回傳
@@ -259,7 +259,7 @@ LLM 層的例外並回傳 embedding 層的結果（低於門檻就 LOOKUP），�
 >   現在不再被 rule 攔下，改由 embedding 層判斷（該例句本身在 `ROUTE_EXAMPLES` 裡，所以仍會分到 METADATA）。英文 pattern 留給 P2-2。
 > - 已知限制（已實測）：「這份合約的版本紀錄裡付款條件怎麼變」這類同時提到文件與版本紀錄的內容問題仍會命中 METADATA。
 
-細節：[rule-router](../route/cascade/rule-router-20261016.md) §4、§5。
+細節：[rule-router](../modules/routing/router/rule-router-20261016.md) §4、§5。
 
 `_METADATA_PATTERNS`（`rule.py:25-34`）裡的 `版本(號)?` 與日期格式 `\d{4}[-/年]\d{1,2}` 沒有錨定，query 出現「版本」或任何日期就命中，
 而且一律給 0.95，cascade 直接短路，embedding / LLM 層沒有機會修正。實測誤判（2026-10-16，Python 3.12.13）：
@@ -293,8 +293,8 @@ LLM 層的例外並回傳 embedding 層的結果（低於門檻就 LOOKUP），�
 > - 推論，未驗證：共用的 Gemini client（`GoogleGenerativeAIEmbeddings`、`ChatGoogleGenerativeAI`）跨請求使用同一個 event loop
 >   沒有問題；若未來在多個 event loop 中使用（例如多 worker thread），需要再確認 client 是否綁定 loop。
 
-細節：[embedding-router](../route/cascade/embedding-router-20261016.md) §3.1、§3.2，
-[llm-router](../route/cascade/llm-router-20261016.md) §3.3。
+細節：[embedding-router](../modules/routing/router/embedding-router-20261016.md) §3.1、§3.2，
+[llm-router](../modules/routing/router/llm-router-20261016.md) §3.3。
 
 `chats.py:38` 的 `Depends(get_compiled_graph)` 每次請求都重新 build graph，連帶 new 出 `RouterNode` → `CascadeRouter` /
 `FallbackChainRouter` → `EmbeddingRouter` / `LLMRouter`。結果：
@@ -332,7 +332,7 @@ LLM 層的例外並回傳 embedding 層的結果（低於門檻就 LOOKUP），�
 >   全部測試 287 passed。
 > - 已知限制（已實測）：`What file types can I upload?` 會命中 METADATA，但它問的是系統能力（較接近 META）。
 
-細節：[rule-router](../route/cascade/rule-router-20261016.md) §5。
+細節：[rule-router](../modules/routing/router/rule-router-20261016.md) §5。
 
 - METADATA 的英文 pattern 只有 `file type`；實測「who wrote this document」、「when was this uploaded」都落到 LOOKUP 0.0。
   補英文 pattern（同樣要錨定），並加進 P1-3 的測試。
@@ -351,7 +351,7 @@ LLM 層的例外並回傳 embedding 層的結果（低於門檻就 LOOKUP），�
 > provider 不再固定為 Gemini，Gemini 專屬的 `cached_content` 路徑隨之移除：`LLMRouter` 的 `prompt_cache`、`model_factory`
 > 參數與 `app/routing/cache/prompt_cache.py` 一併刪除。ADR 的處理見下方。
 
-細節：[llm-router](../route/cascade/llm-router-20261016.md) §3.2。
+細節：[llm-router](../modules/routing/router/llm-router-20261016.md) §3.2。
 
 `app/` 沒有任何地方建立 `PromptCache(...)`，`cascade.py:33`、`fallback_chain.py:32` 都是 `LLMRouter()`，
 所以 `prompt_cache` 永遠是 `None`。`prompt_cache.py` docstring 也承認 `_FIXED_PREFIX`（實測 1422 字元）大概率不到

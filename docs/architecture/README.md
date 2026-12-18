@@ -1,4 +1,4 @@
-# highlevel/：系統流程圖
+# architecture/：系統流程圖
 
 一個檔案講一個 flow，依功能分資料夾。先看 [總覽](overview-20261218.md)，再依需要看個別 flow。
 

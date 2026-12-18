@@ -18,7 +18,7 @@ status: finished
 ## Context
 
 Review 對象是 `app/routing/branches/meta.py`（META 分支）：系統性問題（「你能做什麼」、「你是誰」）
-用固定模板回覆，**不呼叫 LLM**。分支的用途說明見 [what-meta-branch-does-20261015.md](../route/meta/what-meta-branch-does-20261015.md)。
+用固定模板回覆，**不呼叫 LLM**。分支的用途說明見 [what-meta-branch-does-20261015.md](../modules/routing/branches/meta-what-meta-branch-does-20261015.md)。
 
 對照檔案：`app/routing/router/rule.py`、`app/routing/router/embedding.py`、`app/routing/router/llm.py`、
 `app/routing/taxonomy.py`、`app/agent/graphs/routed_rag.py`、`app/agent/state.py`、
@@ -152,7 +152,7 @@ flowchart LR
 `meta.py` 的 `_FIXED_REPLIES["capabilities"]` 宣稱能「查詢文件的**作者**/日期等屬性」，但 METADATA 分支目前只支援
 `BY_DATE_RANGE` / `BY_DOCUMENT_TYPE` / `BY_VERSION`（`metadata.py:46-48`），`documents` 表沒有 author 欄位
 （見 [review-metadata-branch-20261015.md](review-metadata-branch-20261015.md) P0-1）。
-「跨文件摘要」依賴 GLOBAL 的 document summary，`docs/review-checklist/router-module.md` 也註明 ingestion
+「跨文件摘要」依賴 GLOBAL 的 document summary，`docs/design/progress.md` 也註明 ingestion
 還沒產生 summary。
 
 **修法**：

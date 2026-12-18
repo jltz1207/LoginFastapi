@@ -135,7 +135,7 @@ async def process_document(document_id: UUID, *, deps: IngestionDeps) -> None
 
 `app/vectorstore/StoreIndexer.py`：
 
-- Chunk metadata 新增 `document_id`（`str`，遵守 `docs/id-type-convention-20260827.md`）。
+- Chunk metadata 新增 `document_id`（`str`，遵守 `docs/conventions/id-type-convention-20260827.md`）。
 - `add_documents()` 新增 optional `ids` 參數，processor 傳 `f"{document_id}:{chunk_index}"`。
 - 新增 `delete_document_chunks(tenant_id, user_id, knowledge_base_id, document_id)`：`where = scope_filter(...) 的 $and + {"document_id": document_id}`，刪除後一樣呼叫 `notify_kb_changed`。
 
@@ -147,7 +147,7 @@ async def process_document(document_id: UUID, *, deps: IngestionDeps) -> None
 
 - `raw_text` = loader 輸出（每頁 `page_content`）經 `clean_extracted_documents()` 後，用 `"\n\n"` 串起來。
 - 不再用 chunk 拼接，所以不會有 overlap 重複和開頭多一個 `.` 的問題。
-- Summary 從 `raw_text` 產生，和設計文件 `docs/route/global/document-summary-storage-20261007.md` 一致。
+- Summary 從 `raw_text` 產生，和設計文件 `docs/decisions/0002-document-summary-in-sql-20261007.md` 一致。
 
 ### 6. Summary 產生（map-reduce）
 

@@ -1,4 +1,19 @@
 # `ensemble_retriever | RunnableLambda(lambda docs: docs[:top_k])` 執行流程（`top_k=4` 範例）
+
+以 `top_k=4` 為例，追一次 `app/rag/retriever/hybrid_retriever.py` 裡這行的資料怎麼流。
+
+## 前置設定（`top_k=4` 往下傳）
+
+```python
+bm25_retriever.k = 4                                  # BM25 最多回 4 筆
+dense_retriever = get_collection_retriever(..., top_k=4, ...)  # Chroma 最多回 4 筆
+ensemble_retriever = EnsembleRetriever(
+    retrievers=[bm25_retriever, dense_retriever],
+    weights=(0.5, 0.5),
+)
+pipeline = ensemble_retriever | RunnableLambda(lambda docs: docs[:top_k])
+```
+
 ## Step 1：`ensemble_retriever.ainvoke(query)` 內部做了什麼
 
 假設對同一個 query，兩邊各自查回 4 筆（照 rank 1→4 排序）：

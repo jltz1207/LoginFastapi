@@ -12,7 +12,7 @@ status: finished
 | Base commit | `6f16238` |
 | Sessions | `7db1d643-23f4-47f6-8786-3465b0e6cdb8` |
 
-> 背景分析見 [`vectorstore-retriever-structure-20261009.md`](../vectorstore/vectorstore-retriever-structure-20261009.md) 的 `bm25_index.py` 段落與已知缺陷 3、4。
+> 背景分析見 [`vectorstore-retriever-structure-20261009.md`](../modules/vectorstore/vectorstore-retriever-structure-20261009.md) 的 `bm25_index.py` 段落與已知缺陷 3、4。
 >
 > **狀態：✅ 已完成（2026-10-09，未 commit）。** 測試 37 passed（原 30 + 新增 7 + 改寫）。
 >
@@ -117,7 +117,7 @@ TTL 的取捨：600 秒是推論值，未量測。越短越快恢復，但大 KB
 
 ## 文件
 
-- `docs/vectorstore/vectorstore-retriever-structure-20261009.md`：`bm25_index.py` 段落、ingestion 時序圖、已知缺陷 3、4 改寫。
+- `docs/modules/vectorstore/vectorstore-retriever-structure-20261009.md`：`bm25_index.py` 段落、ingestion 時序圖、已知缺陷 3、4 改寫。
 - 本計劃：每完成一部分（A、B、測試、文件）就在該段加「狀態」行；全部完成後用 `git mv` 移到 `../finished/`。
 
 ## 異動檔案
@@ -131,4 +131,4 @@ TTL 的取捨：600 秒是推論值，未量測。越短越快恢復，但大 KB
 | `tests/vectorstore/test_store_indexer_events.py`（新） | 測試 |
 | `tests/rag/test_bm25_index.py` | 測試 |
 | `tests/api/test_upload_indexing.py`（刪除） | 測試 |
-| `docs/vectorstore/vectorstore-retriever-structure-20261009.md` | 文件 |
+| `docs/modules/vectorstore/vectorstore-retriever-structure-20261009.md` | 文件 |

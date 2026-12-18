@@ -92,7 +92,7 @@ flowchart LR
 | user | metadata filter（`PARTITION_METHOD=2` 時另有 collection 硬隔離） |
 | kb | metadata filter |
 
-> 所有值都必須是 `str` —— 型別錯 Chroma 不會 raise，只會靜默回 0 筆。見 `docs/id-type-convention-20260827.md`。
+> 所有值都必須是 `str` —— 型別錯 Chroma 不會 raise，只會靜默回 0 筆。見 `docs/conventions/id-type-convention-20260827.md`。
 
 ### sparse 與 dense 必須用同一組 filter
 

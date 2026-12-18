@@ -1,12 +1,12 @@
 # GLOBAL 分支 `_map_reduce` 逐行導讀
 
 > 查證日期：2026-10-13
-> 依據：閱讀 [`global_summary.py`](../../../app/routing/branches/global_summary.py) 中 `GlobalSummaryBranch._map_reduce`（當時在第 87–110 行）的原始碼，**未實際執行**。延遲、呼叫次數是依程式邏輯推算，不是實測值。
+> 依據：閱讀 [`global_summary.py`](../../../../app/routing/branches/global_summary.py) 中 `GlobalSummaryBranch._map_reduce`（當時在第 87–110 行）的原始碼，**未實際執行**。延遲、呼叫次數是依程式邏輯推算，不是實測值。
 
 相關筆記：
-- [Query Router 架構導讀](../architecture/router-architecture-20261010.md)：GLOBAL 分支在整個 router 裡的位置
-- [文件摘要存哪裡](document-summary-storage-20261007.md)：`_map_reduce` 吃的摘要從哪裡來
-- [為什麼讀遍所有摘要，以及代價](full-scan-cost-20261013.md)：輸入沒有篩選、成本跟 KB 大小成正比
+- [Query Router 架構導讀](../router/router-architecture-20261010.md)：GLOBAL 分支在整個 router 裡的位置
+- [文件摘要存哪裡](../../../decisions/0002-document-summary-in-sql-20261007.md)：`_map_reduce` 吃的摘要從哪裡來
+- [為什麼讀遍所有摘要，以及代價](global-full-scan-cost-20261013.md)：輸入沒有篩選、成本跟 KB 大小成正比
 
 ---
 
