@@ -1,22 +1,59 @@
-# highlevel/：模組流程圖
+# highlevel/：系統流程圖
 
-先看總覽，再依需要看個別模組。
+一個檔案講一個 flow，依功能分資料夾。先看 [總覽](overview-20261218.md)，再依需要看個別 flow。
 
-1. [module-flow](module-flow-20261217.md)：總覽，發問與上傳文件經過哪些模組
+## startup/：啟動
 
-**發問**
+- [App 啟動與關閉](startup/app-startup-20261218.md)
 
-2. [auth-flow](auth-flow-20261217.md)：登入與權限檢查
-3. [agent-flow](agent-flow-20261217.md)：外層 ROUTED graph 與內層 LOOKUP graph
-4. [routing-flow](routing-flow-20261217.md)：怎麼決定 Route
-5. [routing-branches-flow](routing-branches-flow-20261217.md)：各 branch 怎麼回答
-6. [rag-retrieval-flow](rag-retrieval-flow-20261217.md)：hybrid 檢索與 rerank
+## auth/：帳號與權限
 
-**上傳文件**
+- [註冊](auth/register-20261218.md)
+- [登入](auth/login-20261218.md)
+- [需要登入的 request：三關權限檢查](auth/authenticated-request-20261218.md)
+- [使用者資料：查詢與修改](auth/user-profile-20261218.md)
 
-7. [ingestion-flow](ingestion-flow-20261217.md)：背景 worker 與文件狀態
+## knowledge-base/：知識庫與上傳
 
-**共用**
+- [建立 knowledge base](knowledge-base/create-knowledge-base-20261218.md)
+- [上傳文件（request 本身）](knowledge-base/upload-document-20261218.md)
+- [查詢文件處理狀態](knowledge-base/document-status-20261218.md)
 
-8. [vectorstore-flow](vectorstore-flow-20261217.md)：Chroma 讀寫與租戶隔離
-9. [llm-flow](llm-flow-20261217.md)：模型與 fallback
+## ingestion/：背景處理文件
+
+- [Ingestion queue：worker 怎麼領取文件](ingestion/ingestion-queue-20261218.md)
+- [處理一份文件：從原檔到可搜尋](ingestion/process-document-20261218.md)
+
+## chat/：發問
+
+- [發問：POST /chats/chat 與 SSE](chat/chat-request-20261218.md)
+- [改寫追問：resolve 節點](chat/resolve-question-20261218.md)
+- [決定 Route：cascade 與 fallback chain](chat/route-decision-20261218.md)
+- [舊的查詢 API：POST /knowledgeBases/query](chat/legacy-query-20261218.md)
+
+## branches/：各 Route 怎麼回答
+
+- [LOOKUP：查知識庫裡的具體內容](branches/lookup-20261218.md)
+- [GLOBAL：整個知識庫的摘要題](branches/global-20261218.md)
+- [METADATA：查文件屬性](branches/metadata-20261218.md)
+- [MULTI_HOP：需要多次檢索的問題](branches/multi-hop-20261218.md)
+- [NO_RETRIEVAL：常識題](branches/no-retrieval-20261218.md)
+- [META：問系統本身](branches/meta-20261218.md)
+
+## shared/：多個 flow 共用
+
+- [Hybrid 檢索：BM25 + dense + rerank](shared/hybrid-retrieval-20261218.md)
+- [LLM 呼叫與 fallback](shared/llm-fallback-20261218.md)
+
+## ops/：維運
+
+- [Healthcheck](ops/healthcheck-20261218.md)
+- [補產生文件摘要](ops/backfill-summaries-20261218.md)
+- [搬移 Chroma collection](ops/migrate-collections-20261218.md)
+
+## 沒有寫的 flow
+
+- Alembic migration：標準的 `alembic upgrade head`，見 [CLAUDE.md](../../CLAUDE.md)。
+- `router/speculative.py`、`cache/semantic_cache.py`：實驗中，沒有接上 graph。
+- `ask_human` 工具：已從 `Lookup_RAG_TOOLS` 拿掉。
+- 刪除 KB 或文件、列出文件：目前沒有 API。
