@@ -21,3 +21,5 @@ storages/
 .env.prod
 
 .claude/worktrees/
+
+artifacts/
