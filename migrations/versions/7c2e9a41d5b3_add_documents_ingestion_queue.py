@@ -12,7 +12,7 @@ Upload now only inserts a PENDING row; an in-process worker claims it with
 - ix_documents_status_created_dt: the claim query is `status = 'PENDING' ORDER BY created_dt`.
 
 Hand-written: autogenerate would also try to drop the LangGraph `checkpoint_*` tables
-and rewrite the native ENUMs (see plans/finished/tenant-id-fixes-20261014.md).
+and rewrite the native ENUMs (see docs/design/tenant-id-fixes-20261014.md).
 """
 from typing import Sequence, Union
 

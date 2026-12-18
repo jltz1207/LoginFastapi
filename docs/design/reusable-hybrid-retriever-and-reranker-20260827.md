@@ -1,3 +1,7 @@
+---
+status: finished
+---
+
 # 把 hybrid retriever / reranker 抽成 `app/rag/` 底下的可重用 class
 
 | | |

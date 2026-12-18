@@ -1,3 +1,7 @@
+---
+status: in-progress
+---
+
 # Document ingestion 背景化 + document summary 產生
 
 | | |

@@ -1,5 +1,7 @@
 # docs/ conventions
 
+`docs/design/` (plans and code reviews) has its own rules in `docs/design/CLAUDE.md`, which override this file where they differ.
+
 ## File naming: date suffix
 
 Every Markdown file under `docs/` must end with the date it was last written or updated, in `YYYYMMDD` format:

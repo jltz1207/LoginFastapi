@@ -94,7 +94,7 @@ Lazy 形狀把這筆成本跟「每個 query」脫鉤，呼叫端拿到 Runnable
 > 現在 index 由 `app/rag/retriever/bm25_index.py` 的 `BM25IndexProvider` 依
 > `(tenant_id, user_id, knowledge_base_id)` cache，文件上傳時失效；`CachedBM25Retriever`
 > 在 invoke 時才取 index，miss 的建置跟著 `ainvoke` 跑在 executor thread 上。
-> 所以 `get_retriever()` 只剩純組裝，已改回 sync。推導見 `plans/backlog/review-multi-hop-branch-20260917.md` 附錄。
+> 所以 `get_retriever()` 只剩純組裝，已改回 sync。推導見 `docs/design/review-multi-hop-branch-20260917.md` 附錄。
 
 （對照組：`BasicRetriever` 只是 `collection.as_retriever(...)`，本身就沒有建構成本，兩種形狀對它沒差 — 但介面要統一，得遷就成本高的那個。）
 
