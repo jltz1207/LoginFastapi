@@ -1,4 +1,5 @@
 import json
+import uuid
 from typing import AsyncGenerator
 
 from fastapi import APIRouter
@@ -6,11 +7,12 @@ from fastapi.params import Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.agent.dependencies import build_initial_state, get_compiled_graph
 from app.agent.runtime_config import get_agent_config
 from app.core.logging import get_logger
-from app.db.session import get_db
+from app.db.session import get_db, get_db_ctx
 from app.models.asistantMessage import AsistantMessage, RoleEnum
 from app.models.user import User
 from app.routing.branches.common import FINAL_ANSWER_TAG
@@ -42,6 +44,9 @@ DOCUMENT_NODES = ("retrieve_docs", "web_searcher", "global", "multi_hop", "no_re
 # METADATA answers from SQL rows (`sql_documents`), not Chunks
 SQL_DOCUMENT_NODE = "metadata"
 
+# how often a turn is renumbered when another turn of the same thread took its sequence number
+SAVE_ATTEMPTS = 5
+
 
 def _format_sources(documents: list, sql_documents: list[dict]) -> str:
     # `documents` are `Chunk`s (app/agent/state.py): the text is `content`, not langchain's `page_content`
@@ -63,6 +68,38 @@ def _is_answer_token(event: dict, node_name: str | None) -> bool:
     return node_name in ANSWER_NODES or FINAL_ANSWER_TAG in event.get("tags", [])
 
 
+async def _save_turn(user_id: uuid.UUID, knowledge_base_id: uuid.UUID, messages: list[dict]) -> None:
+    """Append one turn to the thread, in its own short session.
+
+    `messages` are `AsistantMessage` fields without the sequence number. Two turns saved at
+    the same time can read the same max; the unique constraint rejects the later one, which
+    then reads the new max and tries again.
+    """
+    get_max_seq_num = select(func.max(AsistantMessage.sequence_number)).where(
+        AsistantMessage.user_id == user_id,
+        AsistantMessage.knowledge_base_id == knowledge_base_id,
+    )
+    for attempt in range(1, SAVE_ATTEMPTS + 1):
+        try:
+            async with get_db_ctx() as db:
+                max_seq_num = (await db.execute(get_max_seq_num)).scalar() or 0
+                for sequence_number, fields in enumerate(messages, start=max_seq_num + 1):
+                    db.add(
+                        AsistantMessage(
+                            user_id=user_id,
+                            knowledge_base_id=knowledge_base_id,
+                            sequence_number=sequence_number,
+                            **fields,
+                        )
+                    )
+                await db.commit()
+            return
+        except IntegrityError:
+            if attempt == SAVE_ATTEMPTS:
+                raise
+            logger.warning("chat.sequence_conflict", attempt=attempt)
+
+
 @router.post("/chat")
 async def chat(
     requestModel: ChatRequestModel,
@@ -70,15 +107,22 @@ async def chat(
     current_user: User = Depends(getCurrentUser),
     graph: CompiledStateGraph = Depends(get_compiled_graph)
 ):
-    await get_owned_knowledge_base(db, requestModel.knowledge_base_id, current_user)
+    knowledge_base_id = requestModel.knowledge_base_id
+    await get_owned_knowledge_base(db, knowledge_base_id, current_user)
+    # `get_db` keeps its session open until the response is finished, and an open transaction
+    # pins a pooled connection. End it here so a stream does not hold one for its whole
+    # duration. The commit expires `current_user`, so copy what the stream needs first.
+    user_id, tenant_id = current_user.id, current_user.tenant_id
+    await db.commit()
+
     clean_user_question = requestModel.question.strip()
     init_state = build_initial_state(
-        user_id=str(current_user.id),
-        tenant_id=str(current_user.tenant_id),
-        knowledge_base_id=str(requestModel.knowledge_base_id),
+        user_id=str(user_id),
+        tenant_id=str(tenant_id),
+        knowledge_base_id=str(knowledge_base_id),
         question=clean_user_question,
     )
-    config = get_agent_config(user_id=current_user.id, knowledge_base_id=requestModel.knowledge_base_id)
+    config = get_agent_config(user_id=user_id, knowledge_base_id=knowledge_base_id)
 
     async def event_stream() -> AsyncGenerator[str, None]:
         full_answer = ""
@@ -141,37 +185,25 @@ async def chat(
         # stream finished — persist both turns now that we have the full answer
         formatted_source_str = _format_sources(documents, sql_documents)
 
-        get_max_seq_num = select(func.max(AsistantMessage.sequence_number)).where(
-            AsistantMessage.user_id == current_user.id,
-            AsistantMessage.knowledge_base_id == requestModel.knowledge_base_id
-        )
-        max_seq_num = (await db.execute(get_max_seq_num)).scalar() or 0
-
-        new_user_msg = AsistantMessage(
-            user_id=current_user.id,
-            tenant_id=current_user.tenant_id,
-            knowledge_base_id=requestModel.knowledge_base_id,
-            sequence_number=max_seq_num + 1,
-            role=RoleEnum.USER,
-            content=clean_user_question,
-        )
-        new_ai_msg = AsistantMessage(
-            user_id=current_user.id,
-            tenant_id=current_user.tenant_id,
-            knowledge_base_id=requestModel.knowledge_base_id,
-            sequence_number=max_seq_num + 2,
-            role=RoleEnum.AI,
-            content=full_answer,
-            model=model_used,
-            prompt_tokens=input_tokens,
-            completion_tokens=output_tokens,
-            sources=formatted_source_str
-        )
-        db.add(new_user_msg)
+        turn = [{"tenant_id": tenant_id, "role": RoleEnum.USER, "content": clean_user_question}]
         if full_answer:
             # a failed turn keeps the question but must not store an empty answer
-            db.add(new_ai_msg)
-        await db.commit()
+            turn.append(
+                {
+                    "tenant_id": tenant_id,
+                    "role": RoleEnum.AI,
+                    "content": full_answer,
+                    "model": model_used,
+                    "prompt_tokens": input_tokens,
+                    "completion_tokens": output_tokens,
+                    "sources": formatted_source_str,
+                }
+            )
+        try:
+            await _save_turn(user_id, knowledge_base_id, turn)
+        except Exception as e:
+            logger.exception("chat.save_failed", error_type=type(e).__name__)
+            yield _sse({"type": "error", "message": "The conversation could not be saved."})
 
         yield _sse({"type": "done"})
 

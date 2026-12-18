@@ -2,6 +2,7 @@ import asyncio
 
 from langchain_core.language_models import BaseChatModel
 
+from app.agent.history import split_history, tokens_without_prior
 from app.agent.state import LookupAgentState
 from app.core.logging import get_logger
 from app.rag.prompts import QA_PROMPT
@@ -12,9 +13,10 @@ def make_generator_node(llm_with_tools: BaseChatModel):
     async def generator_execution(state: LookupAgentState) -> dict:
         try:
             context_str = "\n".join([f"Document {doc_number}: " + doc.content for doc_number, doc in enumerate(state.documents, start=1)])
+            prior, current = split_history(state.chat_history)
             messages = QA_PROMPT.format_messages(
                 context=context_str,
-                chat_history=state.chat_history,
+                chat_history=prior + current,
                 question= state.standalone_query or state.resolved_query or state.query,
             )
             response = ""
@@ -25,13 +27,15 @@ def make_generator_node(llm_with_tools: BaseChatModel):
             # `generate` is the only writer of the budget counters. Counting the
             # tool calls it *requests* (not the ones ToolNode executes) means the
             # conditional edge downstream already sees this round included.
+            # Earlier turns are left out of `token_count`: long answers in the thread
+            # would otherwise spend this turn's budget before its first tool call.
             usage = getattr(response, "usage_metadata", None) or {}
             requested_tool_calls = len(getattr(response, "tool_calls", None) or [])
             return {
                 "chat_history": [response],
                 "model_used": model_used,
                 "tool_calls_count": state.tool_calls_count + requested_tool_calls,
-                "token_count": state.token_count + usage.get("total_tokens", 0),
+                "token_count": state.token_count + tokens_without_prior(usage, messages, prior),
             }
         except TimeoutError as e:
             logger.error(f"LLM Invocation failed: The entire graph execution exceeds 90 seconds.")
