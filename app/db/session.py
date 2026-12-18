@@ -13,7 +13,9 @@ engine = create_async_engine(
 )
 
 # Create SessionLocal class
-AsyncSessionLocal = async_sessionmaker(autocommit=False, autoflush=False, bind=engine)
+# expire_on_commit=False: an expired attribute reloads lazily on access, which raises
+# MissingGreenlet when a handler returns the ORM object after commit.
+AsyncSessionLocal = async_sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 
 # Create Base class for models
 Base = declarative_base()
