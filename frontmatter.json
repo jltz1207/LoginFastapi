@@ -1,0 +1,25 @@
+{
+  "$schema": "https://frontmatter.codes/frontmatter.schema.json",
+  "frontMatter.dashboard.openOnStart": false,
+  "frontMatter.content.autoUpdateDate": false,
+  "frontMatter.content.pageFolders": [
+    { "title": "Design", "path": "[[workspace]]/docs/design" }
+  ],
+  "frontMatter.content.filters": [
+    { "title": "Status", "name": "status" }
+  ],
+  "frontMatter.taxonomy.contentTypes": [
+    {
+      "name": "default",
+      "pageBundle": false,
+      "fields": [
+        {
+          "title": "Status",
+          "name": "status",
+          "type": "choice",
+          "choices": ["backlog", "in-progress", "deferred", "finished"]
+        }
+      ]
+    }
+  ]
+}
