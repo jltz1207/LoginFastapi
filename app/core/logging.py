@@ -84,7 +84,11 @@ def setup_logging() -> None:
     else:
         final_processors = [
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            structlog.dev.ConsoleRenderer(colors=True),  # handles exc natively
+            # Plain tracebacks: the default (rich) formatter also prints the local variables
+            # of every frame, which leaks passwords and bound SQL parameters.
+            structlog.dev.ConsoleRenderer(
+                colors=True, exception_formatter=structlog.dev.plain_traceback
+            ),
         ]
 
     # Bridge: stdlib records flow through ProcessorFormatter → same chain.

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Logging
     LOG_LEVEL: str = "INFO"   # DEBUG | INFO | WARNING | ERROR
     LOG_FORMAT: str = "console"  # console | json
+    # Log every SQL statement (local debugging only). Bound parameters are always hidden,
+    # see app/db/session.py.
+    SQL_ECHO: bool = False
     LOCAL_STORAGE_ROOT: str = "./storages"
     model_config = SettingsConfigDict(env_file=None, extra="ignore")
 

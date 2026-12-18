@@ -1,0 +1,42 @@
+# Secrets: pass them at run time (docker run --env-file, compose env_file), never in the image
+**/.env*
+
+# Version control, editor and agent files
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.idea
+.claude
+
+# Local virtualenv and caches
+.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.cache
+**/*.egg-info
+.coverage
+htmlcov
+build
+dist
+
+# Runtime data: lives in volumes
+chroma_data
+storages
+**/*.log
+
+# Not needed at run time
+tests
+docs
+plans
+artifacts
+CLAUDE.md
+run.py
+requirements.txt
+Dockerfile
+docker-compose*.yml
+.dockerignore

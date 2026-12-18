@@ -8,7 +8,8 @@ from app.core.config import settings
 
 engine = create_async_engine(
     settings.DATABASE_URL, 
-    echo=True,                                 # Optional: Logs all SQL to your terminal
+    echo=settings.SQL_ECHO,                    # Logs all SQL to your terminal
+    hide_parameters=True,                      # Never put bound values (password hashes, chat text) in logs or errors
     future=True                                # Forces SQLAlchemy 2.0 behaviors
 )
 
