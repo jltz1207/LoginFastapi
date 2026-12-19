@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # Part of every collection name. Bump it whenever EMBEDDING_MODEL / EMBEDDING_PROVIDE_TYPE
     # (or anything else that changes the vectors) changes, so old and new vectors never share
     # a collection. Existing data must be migrated: see scripts/migrate_collection_names.py.
-    EMBEDDING_VERSION: str = "v1"
+    EMBEDDING_VERSION: str = "v2"
 
     # LLM
     LLM_PROVIDER_TYPE: str = "GEMINI"

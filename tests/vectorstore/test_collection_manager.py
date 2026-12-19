@@ -76,6 +76,7 @@ def test_evict_forces_a_fresh_handle():
 
 
 def test_bumping_embedding_version_moves_to_a_new_collection(monkeypatch):
+    monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v1")
     v1 = _manager(vector_partition_strategy.ONE_TENANT_ONE_COLLECTION).get_or_create_collection(user_id="u1", tenant_id="t1")
     monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v2")
     v2 = _manager(vector_partition_strategy.ONE_TENANT_ONE_COLLECTION).get_or_create_collection(user_id="u1", tenant_id="t1")
