@@ -17,7 +17,7 @@ api_router.include_router(chats.router, prefix="/chats", tags=["Chats"])
 async def healthcheck(db:Session = Depends(get_db)):
   try:
     stmt = select(Version).order_by(Version.id.desc())
-    ver = db.execute(stmt).scalars().first()
+    ver = (await db.execute(stmt)).scalars().first()
     if ver: 
       ver_schema = VersionResponse.model_validate(ver) 
       ip = get_ip()
