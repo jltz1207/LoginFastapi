@@ -1,81 +1,153 @@
-# LoginFastAPI
+# AsistAI
 
-## ChromaDB setup in current structure
+A FastAPI backend for a knowledge-base assistant. Users upload documents (PDF, Markdown) to a knowledge base, a background worker indexes them into ChromaDB, and a LangGraph agent answers questions over them (RAG), streaming the answer over SSE.
 
-This project now includes a ChromaDB integration using these modules:
+- API: FastAPI + SQLAlchemy (async, PostgreSQL via psycopg)
+- Agent: LangGraph, with conversation state stored in PostgreSQL (`AsyncPostgresSaver`)
+- Vector store: ChromaDB `PersistentClient` (`./chroma_data`)
+- Ingestion: an asyncio worker inside the API process (`app/ingestion/`)
 
-- app/core/config.py: Chroma settings
-- app/services/chroma_service.py: persistent client + collection access
-- app/schemas/chroma.py: request/response models
-- app/api/v1/endpoints/chroma.py: API endpoints
-- app/api/v1/api.py: router registration
+For architecture details, see [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
+
+## Requirements
+
+- Python 3.12 (see `.python-version`)
+- [uv](https://docs.astral.sh/uv/)
+- PostgreSQL 16 (local install, or the `loginapi-postgres` service in `docker-compose.yml`)
+- API keys for the LLM and embedding providers you configure (Gemini by default)
+
+## Setup
 
 ### 1) Install dependencies
 
-Install project dependencies after the new Chroma package was added:
-
+```powershell
 uv sync
+```
 
-If you use pip instead of uv:
+### 2) Create the env file
 
-pip install -e .
+The app reads `.env.dev` by default, or `.env.prod` when `APP_ENV=prod`. Real environment variables take precedence over the file.
 
-### 2) Set environment variables
+Required:
 
-Create or update .env in project root:
+```
+DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:5432/AsistAi
+SECRET_KEY=<at least 32 characters>
+```
 
-DATABASE_URL=postgresql://postgres:P%40ssw0rd@localhost:5432/AsistAi
-SECRET_KEY=a-string-secret-at-least-256-bits-long
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
+URL-encode special characters in the password (`@` becomes `%40`).
 
-CHROMA_PERSIST_DIRECTORY=./chroma_data
-CHROMA_COLLECTION_NAME=users_knowledge
-CHROMA_OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_API_KEY=your_openai_api_key
+Main optional settings (defaults in `app/core/config.py`):
 
-OPENAI_API_KEY is optional in code, but required if you want OpenAI embeddings.
+```
+GEMINI_API_KEY=...
+LLM_PROVIDER_TYPE=GEMINI
+LLM_MODEL_NAME=gemini-3.5-flash
+LLM_API_KEY=...
+FALLBACK_LLM_PROVIDER_TYPE=DEEPSEEK
+FALLBACK_LLM_MODEL_NAME=deepseek-v4-flash
+FALLBACK_LLM_API_KEY=...
+EMBEDDING_PROVIDE_TYPE=GEMINI
+EMBEDDING_MODEL=gemini-embedding-001
+TAVILY_API_KEY=...
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_API_KEY=...
+LANGCHAIN_PROJECT=AsistAi
+```
 
-### 3) Available endpoints
+The full list is in [CLAUDE.md](CLAUDE.md#environment-variables).
 
-Base prefix: /api/v1/chroma
+### 3) Create the database tables
 
-- GET /health
-- POST /upsert
-- POST /query
+```powershell
+uv run alembic upgrade head
+```
 
-All routes currently require authentication using the existing bearer token flow.
+The LangGraph checkpoint tables are created automatically at startup.
 
-### 4) Example upsert payload
+## Run the application
 
-POST /api/v1/chroma/upsert
+Run every command from the project root. Each method below starts one uvicorn process on port 8000.
 
-{
-	"ids": ["doc-1", "doc-2"],
-	"documents": [
-		"FastAPI is a modern Python web framework.",
-		"ChromaDB is a vector database for embeddings."
-	],
-	"metadatas": [
-		{"topic": "fastapi"},
-		{"topic": "vectordb"}
-	]
-}
+### Option A: command line, with auto-reload (normal development)
 
-### 5) Example query payload
-
-POST /api/v1/chroma/query
-
-{
-	"query_text": "python web framework",
-	"n_results": 3,
-	"where": {"topic": "fastapi"}
-}
-
-### 6) Run app
-
+```powershell
 uv run uvicorn app.main:app --reload
+```
 
-Then open docs at:
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
 
-http://127.0.0.1:8000/docs
+The server restarts whenever a `.py` file changes. To use a different port, add `--port 8080`. To allow access from other machines, add `--host 0.0.0.0`.
+
+### Option B: command line, without reload (`run.py`)
+
+```powershell
+uv run python run.py
+```
+
+`run.py` starts uvicorn on `127.0.0.1:8000` with no reload. On Windows it creates a `SelectorEventLoop` explicitly, because async psycopg cannot run on the default `ProactorEventLoop`. Do not run `uv run python -m uvicorn app.main:app` without `--reload` on Windows: the checkpointer cannot connect to the database, and startup fails with `psycopg_pool.PoolTimeout`.
+
+### Option C: Docker Compose
+
+```powershell
+docker build -t loginapi:v2 .
+docker compose up
+```
+
+- The containers read `.env.prod`. It also needs `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` for the PostgreSQL service, and `DATABASE_URL` must point at host `loginapi-postgres`.
+- The API is published on port 80: http://localhost/docs
+- The project folder is mounted into the container, and the server runs with `--reload`.
+
+## Debug mode
+
+### Debug with breakpoints (VS Code)
+
+1. Install the Python and Python Debugger extensions, and select the `.venv` interpreter (`Python: Select Interpreter`).
+2. Open the Run and Debug view (`Ctrl+Shift+D`).
+3. Choose **Python Debugger: FastAPI** and press `F5`.
+
+This config (`.vscode/launch.json`) runs `run.py` under `debugpy`, so breakpoints work in endpoints, LangGraph nodes and the ingestion worker. Reload is off: restart the debugger (`Ctrl+Shift+F5`) after you change the code.
+
+### Verbose logs
+
+Logging uses structlog and is controlled by environment variables:
+
+| Variable | Values | Default |
+|---|---|---|
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` | `INFO` |
+| `LOG_FORMAT` | `console`, `json` | `console` |
+| `SQL_ECHO` | `true`, `false`: log every SQL statement (bound parameters are hidden) | `false` |
+
+Set them in `.env.dev`, or only for one run:
+
+PowerShell:
+
+```powershell
+$env:LOG_LEVEL="DEBUG"; $env:SQL_ECHO="true"; uv run uvicorn app.main:app --reload
+```
+
+cmd:
+
+```bat
+set "LOG_LEVEL=DEBUG" && set "SQL_ECHO=true" && uv run uvicorn app.main:app --reload
+```
+
+Keep the quotes in cmd: without them, `set` keeps the space before `&&` as part of the value. In both shells, the variables stay set until you close the window. To clear them in PowerShell: `Remove-Item Env:LOG_LEVEL, Env:SQL_ECHO`.
+
+### Turn off the ingestion worker
+
+To debug the API without the background worker, set `INGESTION_WORKER_ENABLED=false`. Uploaded documents then stay `PENDING` until the worker runs again.
+
+## Database migrations
+
+```powershell
+uv run alembic revision --autogenerate -m "description"
+uv run alembic upgrade head
+```
+
+## Tests
+
+```powershell
+uv run python -m pytest -q
+```
