@@ -1,4 +1,3 @@
-version: '3.8'
 services:
   loginapi:
     image: loginapi:v2
@@ -6,7 +5,7 @@ services:
     ports:
      - "80:8000"
     env_file:
-     - .env.prod
+     - .env.docker
     volumes:
      - .:/app
      - /app/.venv/
@@ -25,10 +24,8 @@ services:
     container_name: loginapi-postgres-v2
     ports: 
      - "5432:5432"
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+    env_file:
+     - .env.docker
     restart: always
     volumes:
      - loginapi-pgdata:/var/lib/postgresql/data
@@ -41,7 +38,7 @@ services:
       retries: 5
       start_period: 10s 
 volumes:
-  loginapi-appdata:
+  # loginapi-appdata:
   loginapi-chroma:
   loginapi-storages:
   loginapi-flashrank:

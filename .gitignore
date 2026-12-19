@@ -20,6 +20,8 @@ storages/
 
 .env.prod
 
+.env.docker
+
 .claude/worktrees/
 
 artifacts/
