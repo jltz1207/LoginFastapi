@@ -1,15 +1,8 @@
-from langchain_community.document_loaders import UnstructuredMarkdownLoader
-import tempfile
-
-def md_loader(path:str): # from path
-    loader = UnstructuredMarkdownLoader(path)
-    documents = loader.load()
-    return documents
-
-def md_parser_from_bytes(md_bytes: bytes):
-    with tempfile.NamedTemporaryFile(mode="wb", delete=True, suffix=".md") as temp_md:
-        temp_md.write(md_bytes)
-        temp_md.flush()
-        return md_loader(temp_md.name)
+from langchain_core.documents import Document
 
 
+def md_parser_from_bytes(md_bytes: bytes) -> list[Document]:
+    # Markdown is plain text, so decode it directly. UnstructuredMarkdownLoader needed the
+    # `unstructured` package (not a dependency) and a temp file that Windows cannot reopen
+    # while it is still open. "utf-8-sig" also strips a BOM if the editor wrote one.
+    return [Document(page_content=md_bytes.decode("utf-8-sig"))]
