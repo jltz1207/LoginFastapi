@@ -20,7 +20,8 @@ services:
       loginapi-postgres:
         condition: service_healthy
     # Apply Alembic migrations before starting, so a fresh pgdata volume gets its tables
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # --reload-dir app: watch only the backend code, not frontend/ (node_modules) under the bind mount
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app"
   loginapi-postgres:
     image: postgres:16-alpine
     container_name: loginapi-postgres-v2

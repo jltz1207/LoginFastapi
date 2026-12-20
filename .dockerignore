@@ -33,6 +33,8 @@ storages
 **/*.log
 
 # Not needed at run time
+# The web frontend is built and served separately (S3 + CloudFront), never from this image
+frontend
 tests
 docs
 plans
