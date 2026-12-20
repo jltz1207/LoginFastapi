@@ -99,6 +99,20 @@ docker compose up
 - The API is published on port 80: http://localhost/docs
 - The project folder is mounted into the container, and the server runs with `--reload`.
 
+#### Run SQL in the Compose database (psql)
+
+Open psql inside the PostgreSQL container (run from the project folder):
+
+```powershell
+docker compose exec loginapi-postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'
+```
+
+- The single quotes keep `$POSTGRES_USER` and `$POSTGRES_DB` for the container to expand, from `.env.docker`.
+- End each SQL statement with `;`. Useful commands: `\dt` (list tables), `\d tenants` (describe a table), `\x` (expanded output), `\q` (quit).
+- Run one statement without opening psql: `"SELECT slug, status FROM tenants;" | docker compose exec -T loginapi-postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`
+- A bare `psql` inside the container fails with `role "root" does not exist`: without `-U`, psql uses the Linux user name.
+- Changes made in psql are not recorded anywhere. Data that every environment needs, such as a new tenant, belongs in an Alembic migration.
+
 ## Debug mode
 
 ### Debug with breakpoints (VS Code)
