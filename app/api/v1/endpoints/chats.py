@@ -2,7 +2,7 @@ import json
 import uuid
 from typing import AsyncGenerator
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.params import Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,7 @@ from app.db.session import get_db, get_db_ctx
 from app.models.asistantMessage import AsistantMessage, RoleEnum
 from app.models.user import User
 from app.routing.branches.common import FINAL_ANSWER_TAG
-from app.schemas.chats import ChatRequestModel
+from app.schemas.chats import ChatMessageResponse, ChatRequestModel
 from app.services.jwtService import getCurrentUser
 from app.services.knowledgeBaseService import get_owned_knowledge_base
 
@@ -98,6 +98,30 @@ async def _save_turn(user_id: uuid.UUID, knowledge_base_id: uuid.UUID, messages:
             if attempt == SAVE_ATTEMPTS:
                 raise
             logger.warning("chat.sequence_conflict", attempt=attempt)
+
+
+@router.get("/messages", response_model=list[ChatMessageResponse])
+async def list_messages(
+    knowledge_base_id: uuid.UUID,
+    limit: int = Query(default=200, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(getCurrentUser),
+):
+    """The latest `limit` messages of the caller's thread for one knowledge base, oldest first."""
+    await get_owned_knowledge_base(db, knowledge_base_id, current_user)
+    stmt = (
+        select(AsistantMessage)
+        .where(
+            AsistantMessage.user_id == current_user.id,
+            AsistantMessage.tenant_id == current_user.tenant_id,
+            AsistantMessage.knowledge_base_id == knowledge_base_id,
+            AsistantMessage.deleted_at.is_(None),
+        )
+        .order_by(AsistantMessage.sequence_number.desc())
+        .limit(limit)
+    )
+    latest = (await db.execute(stmt)).scalars().all()
+    return [ChatMessageResponse.model_validate(message) for message in reversed(latest)]
 
 
 @router.post("/chat")

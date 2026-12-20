@@ -55,6 +55,15 @@ class StoreIndexer:
         finally:
             notify_kb_changed(tenant_id, user_id, knowledge_base_id)
 
+    def delete_knowledge_base_chunks(self, tenant_id: str, user_id: str, knowledge_base_id: str) -> None:
+        # Every chunk of one knowledge base, still limited to its tenant and user.
+        where = self.scope_filter(tenant_id, user_id, knowledge_base_id)
+        try:
+            user_collection = self.collection_manager.get_or_create_collection(user_id=user_id, tenant_id=tenant_id)
+            user_collection.delete(where=where)
+        finally:
+            notify_kb_changed(tenant_id, user_id, knowledge_base_id)
+
     def get_dense_retriever(
         self,
         tenant_id: str,

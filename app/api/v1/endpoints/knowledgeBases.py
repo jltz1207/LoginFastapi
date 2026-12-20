@@ -18,8 +18,9 @@ from app.schemas import  DocumentUploadResponse
 from app.schemas.documents import DocumentResponse
 from app.schemas.knowledgeBases import KnowledgeBaseCreateRequest, KnowledgeBaseCreateResponse, QueryAsistantRequest, QueryAsistantResponse
 from app.services import jwtService, getCurrentUser
+from app.services import deletionService
 from app.services.knowledgeBaseService import get_owned_knowledge_base
-from fastapi import UploadFile
+from fastapi import Response, UploadFile
 
 router = APIRouter(tags=["KnowledgeBases"])
 
@@ -127,6 +128,54 @@ async def getDocument(document_id: UUID, db: AsyncSession = Depends(get_db), cur
   if doc is None:
     raise HTTPException(status_code=404, detail="Document not found.")
   return DocumentResponse.model_validate(doc)
+
+
+@router.get("", response_model=list[KnowledgeBaseCreateResponse])
+async def listKnowledgeBases(db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
+  # The caller's own knowledge bases, newest first.
+  stmt = (
+    select(AsistantKnowledgeBase)
+    .where(
+      AsistantKnowledgeBase.tenant_id == current_user.tenant_id,
+      AsistantKnowledgeBase.user_id == current_user.id,
+      AsistantKnowledgeBase.deleted_at.is_(None),
+    )
+    .order_by(AsistantKnowledgeBase.created_dt.desc(), AsistantKnowledgeBase.id)
+  )
+  kbs = (await db.execute(stmt)).scalars().all()
+  return [KnowledgeBaseCreateResponse.model_validate(kb) for kb in kbs]
+
+
+@router.get("/{knowledge_base_id}/documents", response_model=list[DocumentResponse])
+async def listDocuments(knowledge_base_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
+  # Documents of one knowledge base with their ingestion status, newest first.
+  kb = await get_owned_knowledge_base(db, knowledge_base_id, current_user)
+  stmt = (
+    select(Document)
+    .where(
+      Document.knowledge_base_id == kb.id,
+      Document.tenant_id == current_user.tenant_id,
+      Document.user_id == current_user.id,
+      Document.deleted_at.is_(None),
+    )
+    .order_by(Document.created_dt.desc(), Document.id)
+  )
+  docs = (await db.execute(stmt)).scalars().all()
+  return [DocumentResponse.model_validate(doc) for doc in docs]
+
+
+@router.delete("/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def deleteDocument(document_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
+  # 409 while the ingestion worker is processing it; see app/services/deletionService.py.
+  await deletionService.delete_document(db, document_id, current_user)
+  return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/{knowledge_base_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def deleteKnowledgeBase(knowledge_base_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
+  # Removes its documents, chunks, files and chat history too.
+  await deletionService.delete_knowledge_base(db, knowledge_base_id, current_user)
+  return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/query", response_model=QueryAsistantResponse)
