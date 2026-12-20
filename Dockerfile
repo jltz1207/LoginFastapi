@@ -1,4 +1,4 @@
-FROM python:3.12
+FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 # Use the base image's Python. One downloaded by uv would land in /root, which the app user cannot read.
 ENV UV_PYTHON_DOWNLOADS=never
