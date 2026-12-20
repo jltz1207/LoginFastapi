@@ -9,6 +9,9 @@
 .vscode
 .idea
 .claude
+.obsidian
+.frontmatter
+frontmatter.json
 
 # Local virtualenv and caches
 .venv
