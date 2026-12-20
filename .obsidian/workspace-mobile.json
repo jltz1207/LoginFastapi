@@ -1,0 +1,242 @@
+{
+  "main": {
+    "id": "23a3e37d8c34b875",
+    "type": "split",
+    "children": [
+      {
+        "id": "fd937843b34c7b0e",
+        "type": "tabs",
+        "dimension": 36.69527896995708,
+        "children": [
+          {
+            "id": "3b51b3bcd4bb4124",
+            "type": "leaf",
+            "state": {
+              "type": "code-viewer",
+              "state": {
+                "file": "app/rag/loaders/base_loader.py"
+              },
+              "icon": "file-code-2",
+              "title": "base_loader"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eea477ae999e2101",
+        "type": "tabs",
+        "dimension": 63.30472103004292,
+        "children": [
+          {
+            "id": "fb5bba974393a43a",
+            "type": "leaf",
+            "state": {
+              "type": "code-viewer",
+              "state": {
+                "file": "app/api/v1/endpoints/knowledgeBases.py"
+              },
+              "icon": "file-code-2",
+              "title": "knowledgeBases"
+            }
+          },
+          {
+            "id": "a162ea4a0f9f4a80",
+            "type": "leaf",
+            "state": {
+              "type": "code-viewer",
+              "state": {
+                "file": "app/schemas/knowledgeBases.py"
+              },
+              "icon": "file-code-2",
+              "title": "knowledgeBases"
+            }
+          },
+          {
+            "id": "c32810c7e6f36328",
+            "type": "leaf",
+            "state": {
+              "type": "code-viewer",
+              "state": {
+                "file": "app/services/knowledgeBaseService.py"
+              },
+              "icon": "file-code-2",
+              "title": "knowledgeBaseService"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "60c54ed15ceed1c9",
+    "type": "mobile-drawer",
+    "children": [
+      {
+        "id": "e196a01d1ed9389a",
+        "type": "leaf",
+        "state": {
+          "type": "file-explorer",
+          "state": {
+            "sortOrder": "alphabetical",
+            "autoReveal": false,
+            "showSearch": false,
+            "searchQuery": ""
+          },
+          "icon": "lucide-folder-closed",
+          "title": "文件列表"
+        }
+      },
+      {
+        "id": "2f779ab58a26ece2",
+        "type": "leaf",
+        "state": {
+          "type": "search",
+          "state": {
+            "query": "",
+            "matchingCase": false,
+            "explainSearch": false,
+            "collapseAll": false,
+            "extraContext": false,
+            "sortOrder": "alphabetical"
+          },
+          "icon": "lucide-search",
+          "title": "搜索"
+        }
+      },
+      {
+        "id": "a90792e08416e0a7",
+        "type": "leaf",
+        "state": {
+          "type": "tag",
+          "state": {
+            "sortOrder": "frequency",
+            "useHierarchy": true,
+            "showSearch": false,
+            "searchQuery": ""
+          },
+          "icon": "lucide-tags",
+          "title": "标签"
+        }
+      },
+      {
+        "id": "e631ad6396f7dbd1",
+        "type": "leaf",
+        "state": {
+          "type": "all-properties",
+          "state": {
+            "sortOrder": "frequency",
+            "showSearch": false,
+            "searchQuery": ""
+          },
+          "icon": "lucide-archive",
+          "title": "添加笔记属性"
+        }
+      },
+      {
+        "id": "2c31e75c384e9943",
+        "type": "leaf",
+        "state": {
+          "type": "bookmarks",
+          "state": {
+            "showSearch": false,
+            "searchQuery": ""
+          },
+          "icon": "lucide-bookmark",
+          "title": "书签"
+        }
+      }
+    ],
+    "currentTab": 0,
+    "pinnedSize": 205.63839721679688
+  },
+  "right": {
+    "id": "6a6e51f7659469f9",
+    "type": "mobile-drawer",
+    "children": [
+      {
+        "id": "2f348dd58231c3de",
+        "type": "leaf",
+        "state": {
+          "type": "backlink",
+          "state": {
+            "file": "app/api/v1/endpoints/knowledgeBases.py",
+            "collapseAll": false,
+            "extraContext": false,
+            "sortOrder": "alphabetical",
+            "showSearch": false,
+            "searchQuery": "",
+            "backlinkCollapsed": false,
+            "unlinkedCollapsed": true
+          },
+          "icon": "links-coming-in",
+          "title": "反向链接"
+        }
+      },
+      {
+        "id": "00d48feb784b2078",
+        "type": "leaf",
+        "state": {
+          "type": "outgoing-link",
+          "state": {
+            "file": "app/api/v1/endpoints/users.py",
+            "linksCollapsed": false,
+            "unlinkedCollapsed": true
+          },
+          "icon": "links-going-out",
+          "title": "出链"
+        }
+      },
+      {
+        "id": "9a393346ede4146a",
+        "type": "leaf",
+        "state": {
+          "type": "outline",
+          "state": {
+            "file": "app/api/v1/endpoints/users.py",
+            "followCursor": false,
+            "showSearch": false,
+            "searchQuery": ""
+          },
+          "icon": "lucide-list",
+          "title": "大纲"
+        }
+      }
+    ],
+    "currentTab": 0
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:打开快速切换": false,
+      "graph:查看关系图谱": false,
+      "canvas:新建白板": false,
+      "daily-notes:打开/创建今天的日记": false,
+      "templates:插入模板": false,
+      "command-palette:打开命令面板": false,
+      "bases:新建数据库": false
+    }
+  },
+  "active": "fb5bba974393a43a",
+  "lastOpenFiles": [
+    "app/rag/loaders/base_loader.py",
+    "app/api/v1/endpoints/knowledgeBases.py",
+    "app/rag/loaders/md_loader.py",
+    "docs/architecture/knowledge-base/upload-document-20261218.md",
+    "app/schemas/knowledgeBases.py",
+    "app/services/knowledgeBaseService.py",
+    "docs/architecture/knowledge-base/document-status-20261218.md",
+    "docs/architecture/knowledge-base/create-knowledge-base-20261218.md",
+    "docs/architecture/shared/hybrid-retrieval-20261218.md",
+    "docs/architecture/shared/llm-fallback-20261218.md",
+    "app/services/jwtService.py",
+    "docs/architecture/auth/authenticated-request-20261218.md",
+    "app/db/session.py",
+    "app/core/__init__.py",
+    "app/core/config.py",
+    "app/core/logging.py",
+    "app/api/v1/endpoints/users.py",
+    "docs/architecture/auth/user-profile-20261218.md",
+    "docs/architecture/auth/register-20261218.md",
+    "docs/architecture/auth/login-20261218.md"
+  ]
+}
