@@ -14,9 +14,9 @@ RUN groupadd --gid 10001 app \
     && chown -R app:app /app/chroma_data /app/storages /home/app
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project
 COPY . .
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
 
 ENV HOME=/home/app \
     PATH="/app/.venv/bin:$PATH" \
