@@ -25,7 +25,9 @@ services:
     image: postgres:16-alpine
     container_name: loginapi-postgres-v2
     ports: 
-     - "5432:5432"
+     # Host port 5433: the host's own PostgreSQL already listens on 5432.
+     # Containers still reach this database at loginapi-postgres:5432.
+     - "5433:5432"
     env_file:
      - .env.docker
     restart: always
