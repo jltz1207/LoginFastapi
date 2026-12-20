@@ -98,6 +98,15 @@ docker compose up
 - The containers read `.env.prod`. It also needs `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` for the PostgreSQL service, and `DATABASE_URL` must point at host `loginapi-postgres`.
 - The API is published on port 80: http://localhost/docs
 - The project folder is mounted into the container, and the server runs with `--reload`.
+  - Saving a `.py` file reloads the server within a few seconds. Other files (`.md`, `.yaml`, `.json`, ...) do not trigger a reload: run `docker compose restart loginapi` if the app reads them at startup.
+  - A reload also restarts the ingestion worker, so a document being processed at that moment is interrupted; the stale-lease requeue should pick it up again later.
+  - Changes that a reload does not apply:
+
+    | Changed | Run |
+    |---|---|
+    | `.env.docker` | `docker compose up -d` |
+    | `pyproject.toml` or `uv.lock` | `docker compose up -d --build -V` (`-V` replaces the old `/app/.venv` volume) |
+    | `Dockerfile` or `docker-compose.yml` | `docker compose up -d --build` |
 
 #### Run SQL in the Compose database (psql)
 
