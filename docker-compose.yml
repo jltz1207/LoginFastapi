@@ -1,5 +1,6 @@
 services:
   loginapi:
+    build: .
     image: loginapi:v2
     container_name: loginapi-server-v2
     ports:
