@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on IPv4 loopback only: on this machine connections to `[::1]` failed, which is what Vite uses by default for `localhost`.
 
 - Register creates an account in the `default` tenant.
 - To proxy to an API on another address, set `VITE_API_TARGET`. For example, for the API started with `uv run uvicorn app.main:app --reload`:
