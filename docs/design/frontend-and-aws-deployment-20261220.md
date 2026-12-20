@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: in-progress
 ---
 
 # 前端 MVP 與 AWS 部署計劃
@@ -59,21 +59,40 @@ flowchart LR
 
 ### Phase 0：後端準備（本機，約 1–2 天）
 
-- [ ] **Rotate** 所有進過 git 的金鑰（Gemini、Groq、Tavily、`SECRET_KEY`）。
-- [ ] 補前端需要的 endpoint：
-  - `GET /knowledgebases`：列出自己的 KB
-  - `GET /knowledgebases/{id}/documents`：文件和 ingestion 狀態
-  - `GET /chats?knowledge_base_id=`：對話歷史
-  - `DELETE` 文件 / KB，要同時刪 Chroma 的 chunks
-- [ ] 決定 `tenant_slug`：前端預設送 `default`（A），或後端給預設值（B）。
-- [ ] 新增 `docker-compose.prod.yml`：
-  - 不 bind mount 程式碼、不用 `--reload`
-  - `restart: unless-stopped`
-  - Postgres port 不對外
+- [ ] **Rotate** 所有進過 git 的金鑰（Gemini、Groq、Tavily、`SECRET_KEY`）。要在各服務的 console 由使用者自己做。
+- [x] 補前端需要的 endpoint（branch `feature/phase0-frontend-prep`，所有路徑前面都有 `/api/v1`）：
+  - `GET /knowledgeBases`：列出自己的 KB，新的在前
+  - `GET /knowledgeBases/{id}/documents`：文件和 ingestion 狀態，新的在前
+  - `GET /chats/messages?knowledge_base_id=&limit=200`：對話歷史，舊的在前；`limit` 是最多回傳最近幾則（1–500）
+  - `DELETE /knowledgeBases/documents/{id}`、`DELETE /knowledgeBases/{id}`：回 204
+- [ ] 決定 `tenant_slug`：前端預設送 `default`（A），或後端給預設值（B）。Phase 0 沒改後端，所以目前等於 A。
+- [x] 新增 `docker-compose.prod.yml`：
+  - 不 bind mount 程式碼、不用 `--reload`，只跑一個 uvicorn process
+  - `restart: unless-stopped`，API 有 healthcheck
+  - Postgres 只在 `--profile local-db` 時啟動，port 不對外；用 RDS 時不加這個 profile
   - 保留 `alembic upgrade head` 在啟動指令
-- [ ] 確認 `/api/v1/healthcheck` 回 200（給 CloudFront 和監控用）。
+  - `ENV_FILE`（預設 `.env.prod`）和 `API_PORT`（預設 80）可以覆蓋
+- [x] 確認 `/api/v1/healthcheck` 回 200（給 CloudFront 和監控用）。
+- [x] `.dockerignore` 排除 `frontend`；dev compose 改用 `--reload-dir app`，避免 WatchFiles 監看 `frontend/node_modules`。
 
 **完成條件**：本機用 prod compose 跑起來，新 endpoint 都有 test。
+
+> 實測（2026-12-20）：
+> - 單元測試 498 passed；新增 12 個在 `tests/api/test_kb_listing_and_deletion.py`。`tests/integration`（要 Postgres）沒跑。
+> - 用 prod compose（`--profile local-db`、`API_PORT=8080`、全新 volume）依序測：
+>   - register → 建 2 個 KB → list → upload → INDEXED → list docs → messages（空）
+>   - 刪文件兩次：都回 204
+>   - 刪 KB：回 204，之後查這個 KB 的文件回 404
+>   - 刪完後 Chroma collection 的 count 是 0，`/app/storages` 沒有檔案
+
+<br/>
+
+> **刪除的行為**：
+> - DB row 是 soft delete（設 `deleted_at`）。Chroma chunks、儲存的檔案、checkpointer thread 是真的刪掉。
+>   - `documents.raw_text` 和 `summary` 還留在 DB row 裡。
+> - Ingestion worker 正在處理（`PROCESSING`）的文件不能刪，會回 **409**。整個 KB 只要有一份在處理，整個 KB 都不能刪。
+> - 先 commit DB，再刪 Chroma 和檔案。如果刪 Chroma 或檔案時失敗，會回 500；再送一次 DELETE 會把剩下的刪完。所以 DELETE 是 idempotent。
+> - 已知限制：上傳和刪除 KB 同時發生時，新文件可能會寫進已刪除的 KB。這些文件不會被查到（所有查詢都先檢查 KB 歸屬），但會留下沒用的資料。
 
 ### Phase 1：前端 MVP（約 1–2 週）
 
@@ -84,9 +103,9 @@ flowchart LR
 | 頁面 | API |
 |---|---|
 | Login / Register | `POST /users/login`、`/users/register` |
-| KB 列表、建立 | `GET /knowledgebases`、`POST /knowledgeBases/create` |
-| 上傳、文件狀態 | `POST /knowledgeBases/upload`（202）→ polling `GET /documents/{id}` 到 INDEXED / FAILED |
-| Chat | `POST /chat`，`fetch` + `ReadableStream` 解析 SSE |
+| KB 列表、建立、刪除 | `GET /knowledgeBases`、`POST /knowledgeBases/create`、`DELETE /knowledgeBases/{id}` |
+| 上傳、文件狀態、刪除 | `POST /knowledgeBases/upload`（202）→ polling `GET /knowledgeBases/documents/{id}` 到 INDEXED / FAILED；列表用 `GET /knowledgeBases/{id}/documents`；`DELETE /knowledgeBases/documents/{id}`（`PROCESSING` 時回 409） |
+| Chat | 歷史 `GET /chats/messages?knowledge_base_id=`；送出 `POST /chats/chat`，`fetch` + `ReadableStream` 解析 SSE。每個 KB 只有一條對話 thread |
 | 帳號設定 | `/users/update`、`/users/email`、`/users/password` |
 
 Chat 的 SSE 事件處理：
