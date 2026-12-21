@@ -1,4 +1,5 @@
 import { clearSession, getToken } from '../auth/session'
+import { testModeOn } from '../dev/testMode'
 
 export const API_BASE = '/api/v1'
 
@@ -48,7 +49,12 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  const request = { ...init, headers }
+  // The DEV check lets the production build drop the mock completely.
+  const res =
+    import.meta.env.DEV && testModeOn
+      ? await (await import('../dev/mockApi')).mockFetch(path, request)
+      : await fetch(`${API_BASE}${path}`, request)
   return ensureOk(res, token !== null)
 }
 

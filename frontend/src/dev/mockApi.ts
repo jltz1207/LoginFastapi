@@ -1,0 +1,195 @@
+import type { ChatEvent, ChatMessage, DocumentInfo, KnowledgeBase, User } from '../api/types'
+
+// In-memory stand-in for the backend, used in test mode only. A page reload resets the data.
+// - A question containing "error" makes the chat answer fail.
+// - An uploaded file whose name contains "fail" ends as FAILED.
+
+const DELAY_MS = 300
+const PENDING_MS = 2000
+const PROCESSING_MS = 6000
+
+const now = () => new Date().toISOString()
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+let user: User = {
+  id: 'test-user',
+  tenant_id: 'test-tenant',
+  email: 'test@example.com',
+  username: 'test-user',
+  is_active: true,
+}
+
+const newKb = (id: string, title: string): KnowledgeBase => ({
+  id,
+  tenant_id: user.tenant_id,
+  user_id: user.id,
+  title,
+  status: 'ACTIVE',
+  last_message_at: null,
+  created_dt: now(),
+  modified_dt: null,
+  deleted_at: null,
+})
+
+const newDocument = (kbId: string, filename: string, size: number): DocumentInfo => {
+  const extension = filename.split('.').pop()?.toLowerCase() ?? ''
+  return {
+    id: crypto.randomUUID(),
+    knowledge_base_id: kbId,
+    tenant_id: user.tenant_id,
+    user_id: user.id,
+    filename,
+    file_extension: extension,
+    file_size_bytes: size,
+    mime_type: extension === 'pdf' ? 'application/pdf' : 'text/markdown',
+    status: 'PENDING',
+    page_count: null,
+    chunk_count: null,
+    error_message: null,
+    indexed_at: null,
+    has_summary: false,
+    created_dt: now(),
+    created_by: user.id,
+    modified_dt: null,
+    modified_by: null,
+  }
+}
+
+const newMessage = (kbId: string, role: ChatMessage['role'], content: string): ChatMessage => ({
+  id: crypto.randomUUID(),
+  knowledge_base_id: kbId,
+  sequence_number: messages.length + 1,
+  role,
+  content,
+  status: 'SENT',
+  model: role === 'AI' ? 'test-mode' : null,
+  sources: null,
+  created_dt: now(),
+})
+
+let kbs: KnowledgeBase[] = [newKb('demo', 'Demo knowledge base'), newKb('empty', 'Empty knowledge base')]
+let docs: DocumentInfo[] = [
+  { ...newDocument('demo', 'handbook.pdf', 482_133), status: 'INDEXED', chunk_count: 42, indexed_at: now(), has_summary: true },
+  { ...newDocument('demo', 'broken.md', 2_048), status: 'FAILED', error_message: 'Test mode: example of a failed document' },
+]
+let messages: ChatMessage[] = []
+messages.push(newMessage('demo', 'USER', 'What is this knowledge base?'))
+messages.push(newMessage('demo', 'AI', 'A **demo** with fake data. Nothing here reaches a backend.'))
+
+/** Moves an uploaded document through PENDING → PROCESSING → INDEXED / FAILED by its age. */
+function advance(doc: DocumentInfo): DocumentInfo {
+  if (doc.status === 'INDEXED' || doc.status === 'FAILED') return doc
+  const age = Date.now() - Date.parse(doc.created_dt!)
+  if (age < PENDING_MS) return doc
+  if (age < PROCESSING_MS) doc.status = 'PROCESSING'
+  else if (doc.filename.toLowerCase().includes('fail')) {
+    doc.status = 'FAILED'
+    doc.error_message = 'Test mode: simulated ingestion failure'
+  } else {
+    Object.assign(doc, { status: 'INDEXED', chunk_count: 12, indexed_at: now(), has_summary: true })
+  }
+  return doc
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const notFound = () => json({ detail: 'Not found' }, 404)
+
+function chat(kbId: string, question: string, signal?: AbortSignal | null): Response {
+  const encoder = new TextEncoder()
+  const answer = `This is a **test mode** answer to:\n\n> ${question.replace(/\n/g, '\n> ')}\n\n- No backend was called\n- The text is streamed in small pieces, like a real answer`
+
+  async function* events(): AsyncGenerator<ChatEvent> {
+    yield { type: 'status', node: 'resolve' }
+    await sleep(400)
+    yield { type: 'status', node: 'route' }
+    await sleep(400)
+    yield { type: 'route', route: 'lookup' }
+    yield { type: 'status', node: 'retrieve_docs' }
+    await sleep(600)
+    if (question.toLowerCase().includes('error')) {
+      yield { type: 'error', message: 'Test mode: simulated chat error' }
+      return
+    }
+    yield { type: 'status', node: 'generate' }
+    for (const content of answer.match(/\s*\S+/g) ?? []) {
+      await sleep(50)
+      yield { type: 'token', content }
+    }
+    messages.push(newMessage(kbId, 'USER', question), newMessage(kbId, 'AI', answer))
+    kbs = kbs.map((k) => (k.id === kbId ? { ...k, last_message_at: now() } : k))
+    yield { type: 'done' }
+  }
+
+  const source = events()
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { value, done } = await source.next()
+      if (signal?.aborted) controller.error(signal.reason)
+      else if (done) controller.close()
+      else controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`))
+    },
+  })
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+}
+
+/** Same contract as fetch, for a path below API_BASE. */
+export async function mockFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  await sleep(DELAY_MS)
+  init.signal?.throwIfAborted()
+  const url = new URL(path, window.location.origin)
+  const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
+  const route = `${init.method ?? 'GET'} ${url.pathname}`
+  let id: string | undefined
+
+  if (route === 'POST /users/login' || route === 'POST /users/register') {
+    // Any credentials work.
+    user = { ...user, email: body.email ?? user.email, username: body.username ?? user.username }
+    return json({ ...user, token: 'test-mode-token' })
+  }
+  if (/^POST \/users\/(update|email|password)$/.test(route)) {
+    user = { ...user, email: body.email ?? user.email, username: body.username ?? user.username }
+    return json(user)
+  }
+
+  if (route === 'GET /knowledgeBases') return json(kbs)
+  if (route === 'POST /knowledgeBases/create') {
+    const kb = newKb(crypto.randomUUID(), body.title)
+    kbs = [kb, ...kbs]
+    return json(kb)
+  }
+  if (route === 'POST /knowledgeBases/upload') {
+    const form = init.body as FormData
+    const file = form.get('file') as File
+    const doc = newDocument(String(form.get('knowledge_base_id')), file.name, file.size)
+    docs = [doc, ...docs]
+    return json({ success: true, message: 'Queued', document: doc }, 202)
+  }
+
+  id = route.match(/^GET \/knowledgeBases\/documents\/([^/]+)$/)?.[1]
+  if (id) {
+    const doc = docs.find((d) => d.id === id)
+    return doc ? json(advance(doc)) : notFound()
+  }
+  id = route.match(/^DELETE \/knowledgeBases\/documents\/([^/]+)$/)?.[1]
+  if (id) {
+    docs = docs.filter((d) => d.id !== id)
+    return new Response(null, { status: 204 })
+  }
+  id = route.match(/^GET \/knowledgeBases\/([^/]+)\/documents$/)?.[1]
+  if (id) return json(docs.filter((d) => d.knowledge_base_id === id).map(advance))
+  id = route.match(/^DELETE \/knowledgeBases\/([^/]+)$/)?.[1]
+  if (id) {
+    kbs = kbs.filter((k) => k.id !== id)
+    docs = docs.filter((d) => d.knowledge_base_id !== id)
+    messages = messages.filter((m) => m.knowledge_base_id !== id)
+    return new Response(null, { status: 204 })
+  }
+
+  if (route === 'GET /chats/messages') {
+    const kbId = url.searchParams.get('knowledge_base_id')
+    return json(messages.filter((m) => m.knowledge_base_id === kbId))
+  }
+  if (route === 'POST /chats/chat') return chat(body.knowledge_base_id, body.question, init.signal)
+
+  return json({ detail: `Test mode: no mock for ${route}` }, 501)
+}

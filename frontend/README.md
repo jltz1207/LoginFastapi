@@ -30,6 +30,15 @@ Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on
   $env:VITE_API_TARGET = "http://127.0.0.1:8000"; npm run dev
   ```
 
+## Test mode (no backend)
+
+`npm run dev` shows a **Test mode** button in the bottom-right corner. It logs in as a fake user and answers every API call from `src/dev/mockApi.ts`, including uploads and the streamed chat answer. Click **Exit test mode** to go back to the real backend and your previous login.
+
+- The data is in memory: a page reload resets it.
+- After logging out in test mode, any email and password work.
+- A question containing `error` simulates a failed answer; an uploaded file whose name contains `fail` ends as `FAILED`.
+- The button and the mock are not part of `npm run build`.
+
 ## Build and lint
 
 ```powershell
@@ -51,6 +60,7 @@ npm run lint
 | `src/api/endpoints.ts` | One function per API call, plus the upload limits (`pdf`, `md`, 10 MB) copied from the backend |
 | `src/api/chatStream.ts` | Reads the SSE answer of `POST /chats/chat` with `fetch` + `ReadableStream` (`EventSource` only does GET) |
 | `src/auth/session.ts` | Token and user in `localStorage` |
+| `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
 | `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
 
 ## Behaviour worth knowing
