@@ -28,7 +28,8 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
     enabled: !isTerminal(doc.status),
     refetchInterval: (q) => (q.state.data && isTerminal(q.state.data.status) ? false : POLL_MS),
   })
-  const current = status.data ?? doc
+  // A list refetch can deliver the final state first. That disables polling, so status.data stays stale.
+  const current = isTerminal(doc.status) ? doc : (status.data ?? doc)
   const done = isTerminal(current.status)
 
   useEffect(() => {
