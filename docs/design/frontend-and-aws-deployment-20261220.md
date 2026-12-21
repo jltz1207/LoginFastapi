@@ -8,9 +8,10 @@ status: in-progress
 |---|---|
 | Author | `LAPTOP-I592N3QF\user` |
 | Created | 2026-12-20 |
-| Branches | `master`<br>`claude/phase1-frontend-1ab5ab` |
+| Updated | 2026-12-21 |
+| Branches | `master`<br>`feature/phase0-frontend-prep`<br>`feature/phase1-frontend-1ab5ab` |
 | Base commit | `3cd80ac` |
-| Sessions | `8d0ef979-8969-4065-8a0f-1860580a6e7f`<br>`339a9990-fa8a-47d3-a87d-894b372800a3` |
+| Sessions | `8d0ef979-8969-4065-8a0f-1860580a6e7f`<br>`339a9990-fa8a-47d3-a87d-894b372800a3`<br>`7b7a7a07-e42d-4ccf-a33e-17d093bc7672` |
 
 > 查證日期：2026-12-20。現況一節來自讀 `master@3cd80ac` 的程式碼；AWS 的 timeout、規格、價錢未實測，標「未查證」的部分上線前要再確認。
 
@@ -98,7 +99,7 @@ flowchart LR
 
 技術：React + Vite + TypeScript、TanStack Query、React Router、Tailwind（沒有用 shadcn/ui）。
 - 純 SPA，不需要 SSR，所以不用 Next.js。
-- 放在同一個 repo 的 [`frontend/`](../../frontend/README.md)（branch `claude/phase1-frontend-1ab5ab`）。
+- 放在同一個 repo 的 [`frontend/`](../../frontend/README.md)（branch `feature/phase1-frontend-1ab5ab`）。
 
 - [x] Login / Register：`POST /users/login`、`/users/register`。註冊固定送 `tenant_slug: "default"`。
 - [x] KB 列表、建立、刪除：`GET /knowledgeBases`、`POST /knowledgeBases/create`、`DELETE /knowledgeBases/{id}`
@@ -113,6 +114,14 @@ flowchart LR
 - [x] 帳號設定：`/users/update`、`/users/email`、`/users/password`
 - [x] 本機用 Vite proxy 把 `/api` 轉到 `http://localhost:80`，和正式環境一樣是同源。
 - [x] 401 → 清 token、回登入頁。403 **不要**登出（後端註解：token 有效但沒權限）。
+- [x] 修正：連續上傳兩份文件時，第二份會一直顯示 `PROCESSING`（`111188a`）。原因是列表 refetch 先拿到終態，polling 停止，畫面卻仍用舊的 polling 結果。
+- [x] Test mode（`27a1af7`）：`npm run dev` 時右下角的按鈕，用 `frontend/src/dev/mockApi.ts` 的假資料回應所有 API，沒有 backend 也能操作 UI。不會進 production build。
+- [x] UI 改版（`ebbf323`）：全站深色主題，照參考圖調整 layout；沒有改 API 和 routing，也沒有新 dependency。
+  - `/`、`/account`：深藍 top bar + sidebar；KB 列表改成卡片，帳號設定改成三個分頁
+  - `/kb/:kbId`：全螢幕，左側文件、右側 chat，不顯示 sidebar
+  - `/login`、`/register`：自製 SVG 夜景背景
+  - 參考圖中沒有對應功能的元素都沒做，例如搜尋、通知、Remember me、頭像
+- [ ] 改版後接真 backend 再走一次完成條件的流程（目前只在 test mode 測過）。
 - [x] 改密碼後 `token_version` +1，舊 token 失效：前端改完密碼直接登出，要求用新密碼登入；其他地方拿到 401 也會回登入頁。
 
 **完成條件**：本機 docker compose 環境走完「註冊 → 建 KB → 上傳 → 等 INDEXED → 聊天看到串流回答」。
@@ -126,6 +135,14 @@ flowchart LR
 >   - 把 localStorage 的 token 換成無效值：第一個 request 401，清 session、回登入頁；再用登入頁登入成功
 >   - 刪文件（204）→ 刪 KB（204），列表變空
 > - 沒有用 `openapi-typescript` 產生 types：它要求 TypeScript 5，和 Vite 範本的 TypeScript 7 衝突。改成手寫 `frontend/src/api/types.ts`，對照 `app/schemas/*.py`。
+
+<br/>
+
+> 實測（2026-12-21，只用 test mode，沒有接真 backend）：
+> - `npm run build`、`npm run lint` 通過；production build 裡找不到 test mode 的程式碼。
+> - 建 KB、上傳兩份文件都到終態（INDEXED / FAILED）、chat 串流、Stop、chat 錯誤、上傳不支援的檔案類型。
+> - 帳號頁的 Profile、Email 儲存成功；Password 只測了兩次輸入不一致的提示。
+> - 用參考圖的原尺寸截圖比對；375px 寬沒有橫向溢出（修正後量了 login、account、KB 內頁）。
 
 <br/>
 
@@ -193,4 +210,4 @@ flowchart LR
 
 - [ ] Postgres：RDS（建議）或 EC2 上的 container。
 - [ ] 網域：已有，或在 Route 53 新買。
-- [ ] `tenant_slug`：A（前端送 `default`）或 B（後端預設）。
+- [x] `tenant_slug`：選 A，前端送 `default`（見 Phase 0）。
