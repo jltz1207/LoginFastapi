@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { users } from '../api/endpoints'
 import { setSession } from '../auth/session'
-import { Button, ErrorText, Input } from '../components/ui'
+import { LockIcon, MailIcon, UserIcon } from '../components/icons'
+import { Button, ErrorText, PillInput } from '../components/ui'
 import AuthShell from './AuthShell'
 
 // Single-tenant for now: every sign-up joins the `default` tenant.
@@ -33,18 +34,18 @@ export default function RegisterPage() {
 
   return (
     <AuthShell title="Create an account">
-      <form onSubmit={submit} className="space-y-4">
-        <Input label="Email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-        <Input label="Username" autoComplete="username" required value={form.username} onChange={set('username')} />
-        <Input label="Password" type="password" autoComplete="new-password" required value={form.password} onChange={set('password')} />
-        <Input label="Confirm password" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
+      <form onSubmit={submit} className="space-y-5">
+        <PillInput label="Email" icon={<MailIcon />} type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
+        <PillInput label="Username" icon={<UserIcon />} autoComplete="username" required value={form.username} onChange={set('username')} />
+        <PillInput label="Password" icon={<LockIcon />} type="password" autoComplete="new-password" required value={form.password} onChange={set('password')} />
+        <PillInput label="Confirm password" icon={<LockIcon />} type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
         <ErrorText error={mismatch ? 'Passwords do not match.' : register.error} />
-        <Button type="submit" className="w-full" disabled={register.isPending}>
+        <Button type="submit" variant="light" className="w-full" disabled={register.isPending}>
           {register.isPending ? 'Creating account…' : 'Register'}
         </Button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-600">
-        Have an account? <Link to="/login" className="font-medium text-slate-900 underline">Log in</Link>
+      <p className="mt-6 text-center text-sm text-white/85">
+        Have an account? <Link to="/login" className="font-semibold text-white hover:underline">Log in</Link>
       </p>
     </AuthShell>
   )

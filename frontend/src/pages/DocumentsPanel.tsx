@@ -2,16 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ALLOWED_EXTENSIONS, MAX_UPLOAD_BYTES, documents } from '../api/endpoints'
 import type { DocumentInfo, IngestionStatus } from '../api/types'
-import { Button, Card, ErrorText } from '../components/ui'
+import { PlusIcon } from '../components/icons'
+import { Button, ErrorText } from '../components/ui'
 
 const POLL_MS = 2000
 const isTerminal = (s: IngestionStatus) => s === 'INDEXED' || s === 'FAILED'
 
 const badge: Record<IngestionStatus, string> = {
-  PENDING: 'bg-slate-100 text-slate-700',
-  PROCESSING: 'bg-amber-100 text-amber-800',
-  INDEXED: 'bg-green-100 text-green-800',
-  FAILED: 'bg-red-100 text-red-800',
+  PENDING: 'bg-white/10 text-neutral-300',
+  PROCESSING: 'bg-amber-400/15 text-amber-300',
+  INDEXED: 'bg-emerald-400/15 text-emerald-300',
+  FAILED: 'bg-red-400/15 text-red-300',
 }
 
 function formatSize(bytes: number) {
@@ -45,13 +46,13 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
   })
 
   return (
-    <li className="py-2">
+    <li className="py-3">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium" title={current.filename}>{current.filename}</span>
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge[current.status]}`}>{current.status}</span>
         <Button
           variant="danger"
-          className="!px-2 !py-0.5 text-xs"
+          className="!px-2 !py-0.5 !text-xs"
           disabled={remove.isPending || current.status === 'PROCESSING'}
           title={current.status === 'PROCESSING' ? 'Cannot delete while it is being processed' : undefined}
           onClick={() => confirm(`Delete "${current.filename}"?`) && remove.mutate()}
@@ -59,12 +60,12 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
           Delete
         </Button>
       </div>
-      <p className="mt-0.5 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-muted">
         {formatSize(current.file_size_bytes)}
         {current.chunk_count != null && ` · ${current.chunk_count} chunks`}
         {current.indexed_at && ` · indexed ${new Date(current.indexed_at).toLocaleString()}`}
       </p>
-      {current.error_message && <p className="mt-1 text-xs text-red-700">{current.error_message}</p>}
+      {current.error_message && <p className="mt-1 text-xs text-red-300">{current.error_message}</p>}
       <ErrorText error={remove.error} />
     </li>
   )
@@ -101,29 +102,29 @@ export default function DocumentsPanel({ kbId }: { kbId: string }) {
   }
 
   return (
-    <Card
-      title="Documents"
-      actions={
-        <label className="cursor-pointer rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700">
-          {upload.isPending ? 'Uploading…' : 'Upload'}
-          <input
-            ref={fileInput}
-            type="file"
-            className="sr-only"
-            accept={ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',')}
-            disabled={upload.isPending}
-            onChange={(e) => onFile(e.target.files?.[0])}
-          />
-        </label>
-      }
-    >
-      <p className="mb-2 text-xs text-slate-500">PDF or Markdown, up to 10 MB.</p>
+    <section className="flex shrink-0 flex-col bg-panel p-4 lg:w-1/4 lg:min-w-80 lg:rounded-tr-3xl lg:px-2.5">
+      <h2 className="px-3 py-2 text-ink">Documents</h2>
+      <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-control px-4 py-2 text-sm font-medium focus-within:ring-2 focus-within:ring-white/60 hover:bg-white/15">
+        <PlusIcon className="size-4" />
+        {upload.isPending ? 'Uploading…' : 'Upload'}
+        <input
+          ref={fileInput}
+          type="file"
+          className="sr-only"
+          accept={ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',')}
+          disabled={upload.isPending}
+          onChange={(e) => onFile(e.target.files?.[0])}
+        />
+      </label>
+      <p className="mt-2 mb-3 text-center text-xs text-muted">PDF or Markdown, up to 10 MB.</p>
       <ErrorText error={fileError ?? upload.error ?? list.error} />
-      {list.isPending && <p className="text-sm text-slate-500">Loading…</p>}
-      {list.data?.length === 0 && <p className="text-sm text-slate-500">No documents yet.</p>}
-      <ul className="divide-y divide-slate-100">
-        {list.data?.map((doc) => <DocumentRow key={doc.id} doc={doc} kbId={kbId} />)}
-      </ul>
-    </Card>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3">
+        {list.isPending && <p className="text-sm text-muted">Loading…</p>}
+        {list.data?.length === 0 && <p className="py-8 text-center text-sm text-muted">No documents yet.</p>}
+        <ul className="divide-y divide-white/10">
+          {list.data?.map((doc) => <DocumentRow key={doc.id} doc={doc} kbId={kbId} />)}
+        </ul>
+      </div>
+    </section>
   )
 }

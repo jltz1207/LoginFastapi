@@ -3,7 +3,8 @@ import Markdown from 'react-markdown'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { chats } from '../api/endpoints'
 import { streamChat } from '../api/chatStream'
-import { Button, Card, ErrorText } from '../components/ui'
+import { ArrowUpIcon, StopIcon } from '../components/icons'
+import { ErrorText } from '../components/ui'
 
 // Node names come from STATUS_NODES in app/api/v1/endpoints/chats.py.
 const STATUS_LABELS: Record<string, string> = {
@@ -22,6 +23,9 @@ const STATUS_LABELS: Record<string, string> = {
   meta: 'Answering…',
 }
 
+const roundButton =
+  'flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-control disabled:text-muted'
+
 interface Turn {
   question: string
   answer: string
@@ -34,8 +38,8 @@ function Bubble({ role, children }: { role: 'user' | 'ai'; children: ReactNode }
   return (
     <div className={`flex ${role === 'user' ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-          role === 'user' ? 'whitespace-pre-wrap bg-slate-900 text-white' : 'markdown border border-slate-200 bg-slate-50 text-slate-900'
+        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm break-words ${
+          role === 'user' ? 'whitespace-pre-wrap bg-[#3a3a42] text-white' : 'markdown bg-panel text-ink'
         }`}
       >
         {children}
@@ -122,13 +126,14 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
   }
 
   return (
-    <Card title="Chat">
-      <div className="flex h-[60vh] flex-col">
-        <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-          {history.isPending && <p className="text-sm text-slate-500">Loading history…</p>}
+    <section className="flex h-[80dvh] min-w-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1">
+      <h2 className="px-7 pt-6 pb-2 text-ink">Chat</h2>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        <div className="mx-auto max-w-[48rem] space-y-4 py-2">
+          {history.isPending && <p className="text-sm text-muted">Loading history…</p>}
           <ErrorText error={history.error} />
           {history.data?.length === 0 && !turn && (
-            <p className="text-sm text-slate-500">Ask a question about the documents in this knowledge base.</p>
+            <p className="pt-[18vh] text-2xl font-light text-ink/80">Ask a question about the documents in this knowledge base.</p>
           )}
           {history.data?.map((m) => (
             m.role === 'USER' ? (
@@ -145,36 +150,46 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
                   {turn.answer ? (
                     <Markdown>{turn.answer}</Markdown>
                   ) : (
-                    <span className="text-slate-500">{turn.status ?? 'Thinking…'}</span>
+                    <span className="text-muted">{turn.status ?? 'Thinking…'}</span>
                   )}
                 </Bubble>
               )}
               {streaming && turn.answer && turn.status && (
-                <p className="text-xs text-slate-500">{turn.status}</p>
+                <p className="text-xs text-muted">{turn.status}</p>
               )}
-              {turn.route && <p className="text-xs text-slate-400">Route: {turn.route}</p>}
+              {turn.route && <p className="text-xs text-muted">Route: {turn.route}</p>}
               <ErrorText error={turn.error} />
             </>
           )}
           <div ref={bottomRef} />
         </div>
-        <form onSubmit={submit} className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
+      </div>
+      {/* Extra bottom space between lg and xl keeps the bar clear of the Test mode button. */}
+      <div className="px-4 py-3 lg:max-xl:pb-16">
+        <form
+          onSubmit={submit}
+          className="mx-auto flex max-w-[40rem] items-center gap-3 rounded-[2rem] bg-panel py-2.5 pr-3 pl-6 focus-within:ring-1 focus-within:ring-white/30"
+        >
           <textarea
             aria-label="Question"
             rows={2}
             placeholder="Ask a question… (Enter to send, Shift+Enter for a new line)"
-            className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="min-w-0 flex-1 resize-none bg-transparent text-sm text-ink outline-none placeholder:text-muted"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={onKeyDown}
           />
           {streaming ? (
-            <Button type="button" variant="secondary" onClick={() => abortRef.current?.abort()}>Stop</Button>
+            <button type="button" aria-label="Stop" title="Stop" className={roundButton} onClick={() => abortRef.current?.abort()}>
+              <StopIcon />
+            </button>
           ) : (
-            <Button type="submit" disabled={!question.trim()}>Send</Button>
+            <button type="submit" aria-label="Send" title="Send" className={roundButton} disabled={!question.trim()}>
+              <ArrowUpIcon />
+            </button>
           )}
         </form>
       </div>
-    </Card>
+    </section>
   )
 }
