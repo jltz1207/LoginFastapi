@@ -4,7 +4,7 @@
 
 | 資料夾 | 回答的問題 | 會過時嗎 |
 |---|---|---|
-| [`architecture/`](architecture/README.md) | 現在整個系統怎麼運作（一個 flow 一個檔） | 會，跟著 code 更新 |
+| [`architecture/`](architecture/README.md) | 現在整個系統怎麼運作（一個 flow 或一個元件一個檔） | 會，跟著 code 更新 |
 | [`modules/`](#modules) | 某個 module 的 code 怎麼讀、有什麼代價或缺陷 | 會 |
 | [`decisions/`](#decisions) | 當初為什麼選 A 不選 B（ADR） | 不會，新決定寫新的一篇取代 |
 | [`conventions/`](#conventions) | 寫 code 要遵守的慣例 | 慣例改了才改 |

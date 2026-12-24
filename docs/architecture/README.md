@@ -1,6 +1,6 @@
-# architecture/：系統流程圖
+# architecture/：系統流程圖與元件
 
-一個檔案講一個 flow，依功能分資料夾。先看 [總覽](overview-20261218.md)，再依需要看個別 flow。
+一個檔案講一個 flow，依功能分資料夾；`components/` 則一個檔案講一個元件：由什麼組成、能怎麼換。先看 [總覽](overview-20261218.md)，再依需要看個別 flow。
 
 ## startup/：啟動
 
@@ -50,6 +50,19 @@
 - [Healthcheck](ops/healthcheck-20261218.md)
 - [補產生文件摘要](ops/backfill-summaries-20261218.md)
 - [搬移 Chroma collection](ops/migrate-collections-20261218.md)
+
+## components/：元件的結構
+
+- [Vector store](components/vector-store-20261224.md)
+- [LLM provider](components/llm-provider-20261224.md)
+- [Embedding](components/embedding-20261224.md)
+- [資料庫（Postgres）](components/database-20261224.md)
+- [檔案儲存](components/file-storage-20261224.md)
+
+沒有寫的元件：
+
+- BM25 index 與 reranker：只用在檢索，見 [Hybrid 檢索](shared/hybrid-retrieval-20261218.md)。
+- Tavily 網路搜尋：只有 LOOKUP 使用，見 [LOOKUP](branches/lookup-20261218.md)。
 
 ## 沒有寫的 flow
 
