@@ -36,7 +36,7 @@ Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on
 
 - The data is in memory: a page reload resets it.
 - After logging out in test mode, any email and password work.
-- A question containing `error` simulates a failed answer; an uploaded file whose name contains `fail` ends as `FAILED`.
+- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; one containing `web` goes through the web search steps, which repeat "Checking relevance"; an uploaded file whose name contains `fail` ends as `FAILED`.
 - The button and the mock are not part of `npm run build`.
 
 ## Build and lint
@@ -59,6 +59,9 @@ npm run lint
 | `src/api/client.ts` | `fetch` wrapper: adds the Bearer token and turns errors into `ApiError` |
 | `src/api/endpoints.ts` | One function per API call, plus the upload limits (`pdf`, `md`, 10 MB) copied from the backend |
 | `src/api/chatStream.ts` | Reads the SSE answer of `POST /chats/chat` with `fetch` + `ReadableStream` (`EventSource` only does GET) |
+| `src/components/Answer.tsx` | Renders an answer: GFM Markdown, code blocks, copy buttons |
+| `src/components/Sources.tsx` | Source chips below an answer, grouped by file or web page |
+| `src/components/StepTimeline.tsx` | Progress steps of an answer; labels and timing are in `src/pages/chatSteps.ts` |
 | `src/auth/session.ts` | Token and user in `localStorage` |
 | `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
 | `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
@@ -69,4 +72,11 @@ npm run lint
 - Changing the password bumps `token_version` on the server, so the old token stops working. The app logs out right after the change.
 - After an upload, each `PENDING` / `PROCESSING` document polls `GET /knowledgeBases/documents/{id}` every 2 seconds until it is `INDEXED` or `FAILED`.
 - A document cannot be deleted while it is `PROCESSING` (the API returns 409), so its Delete button is disabled.
-- Chat: `status` events show progress, `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
+- Chat: `status` events build a timeline of steps (timed in the browser, not saved, so it is gone after a reload), `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
+- The chat follows the answer only while it is scrolled to the bottom (`src/pages/useStickToBottom.ts`). Scrolling up stops that and shows "Jump to latest".
+- The backend saves the question of a failed answer, so after **Retry** the history has the same question twice.
+- Sources are what the LLM was given, not proof that the answer used them. They come with the saved message, so they appear when the stream has ended. Messages from before 2026-12-29 have one string instead of a list, shown as plain text.
+- In test mode, questions with `web`, `summar` or `which documents` show the other kinds of sources.
+- Answers are untrusted (they can quote documents and web pages), so raw HTML in them is not rendered. Do not add `rehype-raw`.
+- Code highlighting is a separate chunk, loaded with the first code block. To add a language, register it in `src/components/HighlightedCode.tsx`.
+- The copy buttons need HTTPS or localhost; on plain HTTP they show "Copy failed".

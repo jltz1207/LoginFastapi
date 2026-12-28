@@ -1,9 +1,21 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Optional
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from app.models.asistantMessage import MsgStatusEnum, RoleEnum
+
+
+class ChatSource(BaseModel):
+    """Something the LLM was given to answer with. Fields a source does not have are null."""
+
+    number: int
+    document_id: Optional[str] = None
+    filename: Optional[str] = None
+    # Chunk, summary or web page text; null for METADATA, which only lists documents.
+    content: Optional[str] = None
+    # Web search results only.
+    url: Optional[str] = None
 
 
 class ChatMessageResponse(BaseModel):
@@ -17,8 +29,8 @@ class ChatMessageResponse(BaseModel):
     status: MsgStatusEnum
     # Set on AI messages only.
     model: Optional[str] = None
-    # Stored by POST /chat as one formatted string ("Document 1: ..."); JSON column, so typed loosely.
-    sources: Any = None
+    # Messages from before 2026-12-29 hold one formatted string ("Document 1: ...").
+    sources: list[ChatSource] | str | None = None
     created_dt: Optional[datetime] = None
 
 

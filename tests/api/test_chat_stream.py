@@ -139,7 +139,9 @@ def test_lookup_stream_persists_both_turns_with_sources(user):
     assert "".join(e["content"] for e in events if e["type"] == "token") == "七天內。"
     ai = _messages(db)[RoleEnum.AI]
     assert ai.content == "七天內。"
-    assert "退款需在七天內申請。" in ai.sources
+    assert ai.sources == [
+        {"number": 1, "document_id": "d", "filename": None, "content": "退款需在七天內申請。", "url": None}
+    ]
 
 
 def _tokens(events):
@@ -196,7 +198,9 @@ def test_routed_lookup_streams_generate_tokens_once(user):
 
 
 def test_sources_come_from_routed_branches(user):
-    summaries = [Chunk(chunk_id="d1", content="退款政策摘要", source="refund.pdf")]
+    summaries = [
+        Chunk(chunk_id="d1", content="退款政策摘要", source="refund.pdf", metadata={"document_id": "d1"})
+    ]
     graph = FakeGraph(
         [
             chain_end("global", {"answer": "a", "documents": summaries}),
@@ -206,7 +210,9 @@ def test_sources_come_from_routed_branches(user):
 
     _, db = run_chat(user, graph)
 
-    assert _messages(db)[RoleEnum.AI].sources == "Document 1: 退款政策摘要"
+    assert _messages(db)[RoleEnum.AI].sources == [
+        {"number": 1, "document_id": "d1", "filename": "refund.pdf", "content": "退款政策摘要", "url": None}
+    ]
 
 
 def test_sources_list_metadata_rows(user):
@@ -220,7 +226,44 @@ def test_sources_list_metadata_rows(user):
 
     _, db = run_chat(user, graph)
 
-    assert _messages(db)[RoleEnum.AI].sources == "Document 1: refund.pdf (d1)"
+    assert _messages(db)[RoleEnum.AI].sources == [
+        {"number": 1, "document_id": "d1", "filename": "refund.pdf", "content": None, "url": None}
+    ]
+
+
+def test_sources_of_a_web_search_have_the_url(user):
+    pages = [
+        Chunk(chunk_id=None, content="Title\nText", source="https://example.com/a"),
+        Chunk(chunk_id=None, content="Bad", source="javascript:alert(1)"),
+    ]
+    graph = FakeGraph(
+        [
+            chain_end("retrieve_docs", {"documents": [Chunk(chunk_id="d:0", content="irrelevant")]}),
+            chain_end("web_searcher", {"documents": pages}),
+            chain_end("respond", {"answer": "a"}),
+        ]
+    )
+
+    _, db = run_chat(user, graph)
+
+    assert [(s["number"], s["content"], s["url"], s["filename"]) for s in _messages(db)[RoleEnum.AI].sources] == [
+        (1, "Title\nText", "https://example.com/a", None),
+        (2, "Bad", None, None),
+    ]
+
+
+def test_sources_list_a_chunk_found_by_two_hops_once(user):
+    first, second = (Chunk(chunk_id=f"d:{i}", content=str(i)) for i in range(2))
+    graph = FakeGraph(
+        [
+            chain_end("multi_hop", {"answer": "a", "documents": [first, second, first]}),
+            chain_end("respond", {"answer": "a"}),
+        ]
+    )
+
+    _, db = run_chat(user, graph)
+
+    assert [(s["number"], s["content"]) for s in _messages(db)[RoleEnum.AI].sources] == [(1, "0"), (2, "1")]
 
 
 def _usage_message(input_tokens, output_tokens, model=None):
