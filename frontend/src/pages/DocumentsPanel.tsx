@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
-import { ALLOWED_EXTENSIONS, MAX_UPLOAD_BYTES, documents } from '../api/endpoints'
+import { useEffect } from 'react'
+import { ALLOWED_EXTENSIONS, documents } from '../api/endpoints'
 import type { DocumentInfo, IngestionStatus } from '../api/types'
 import { PlusIcon } from '../components/icons'
 import { Button, ErrorText } from '../components/ui'
+import { useFileDrop } from './useFileDrop'
+import { useUploadQueue, type UploadItem } from './useUploadQueue'
 
 const POLL_MS = 2000
 const isTerminal = (s: IngestionStatus) => s === 'INDEXED' || s === 'FAILED'
@@ -71,53 +73,78 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
   )
 }
 
+function UploadStatus({ items, onDismiss }: { items: UploadItem[]; onDismiss: () => void }) {
+  const active = items.filter((i) => i.state !== 'failed')
+  const failed = items.filter((i) => i.state === 'failed')
+  return (
+    <>
+      {active.length > 0 && (
+        <ul className="mb-3 max-h-40 shrink-0 space-y-1 overflow-y-auto px-3 text-xs text-muted">
+          {active.map((i) => (
+            <li key={i.id} className="flex justify-between gap-2">
+              <span className="min-w-0 truncate" title={i.file.name}>{i.file.name}</span>
+              <span className="shrink-0">{i.state === 'uploading' ? 'Uploading…' : 'Waiting…'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {failed.length > 0 && (
+        <div role="alert" className="mb-3 rounded-md border border-red-400/30 bg-red-950/60 px-3 py-2 text-xs text-red-200">
+          <ul className="max-h-40 space-y-1 overflow-y-auto">
+            {failed.map((i) => (
+              <li key={i.id} className="break-words"><strong>{i.file.name}</strong>: {i.error}</li>
+            ))}
+          </ul>
+          <button type="button" className="mt-2 underline hover:text-white" onClick={onDismiss}>Dismiss</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 export default function DocumentsPanel({ kbId }: { kbId: string }) {
-  const queryClient = useQueryClient()
-  const fileInput = useRef<HTMLInputElement>(null)
-  const [fileError, setFileError] = useState<string | null>(null)
   const list = useQuery({ queryKey: ['documents', kbId], queryFn: () => documents.list(kbId) })
-
-  const upload = useMutation({
-    mutationFn: (file: File) => documents.upload(kbId, file),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', kbId] }),
-    onSettled: () => {
-      if (fileInput.current) fileInput.current.value = ''
-    },
-  })
-
-  const onFile = (file: File | undefined) => {
-    setFileError(null)
-    upload.reset()
-    if (!file) return
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-    if (!(ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
-      setFileError(`Only ${ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(', ')} files are allowed.`)
-    } else if (file.size > MAX_UPLOAD_BYTES) {
-      setFileError('File size is too large. Limit: 10 MB.')
-    } else {
-      upload.mutate(file)
-      return
-    }
-    if (fileInput.current) fileInput.current.value = ''
-  }
+  const { items, add, dismissFailed } = useUploadQueue(kbId)
+  const { zoneRef, drag } = useFileDrop<HTMLElement>(add)
+  const left = items.filter((i) => i.state !== 'failed').length
 
   return (
-    <section className="flex shrink-0 flex-col bg-panel p-4 lg:w-1/4 lg:min-w-80 lg:rounded-tr-3xl lg:px-2.5">
+    <section
+      ref={zoneRef}
+      className="relative flex shrink-0 flex-col bg-panel p-4 lg:w-1/4 lg:min-w-80 lg:rounded-tr-3xl lg:px-2.5"
+    >
+      {drag !== 'none' && (
+        // pointer-events-none keeps the drag events on the elements below
+        <div
+          className={`pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed text-center text-sm font-medium ${
+            drag === 'zone' ? 'border-accent bg-canvas/95 text-ink' : 'border-white/40 bg-canvas/80 text-muted'
+          }`}
+        >
+          Drop PDF or Markdown files here
+        </div>
+      )}
       <h2 className="px-3 py-2 text-ink">Documents</h2>
       <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-control px-4 py-2 text-sm font-medium focus-within:ring-2 focus-within:ring-white/60 hover:bg-white/15">
         <PlusIcon className="size-4" />
-        {upload.isPending ? 'Uploading…' : 'Upload'}
+        Upload
         <input
-          ref={fileInput}
           type="file"
+          multiple
           className="sr-only"
           accept={ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(',')}
-          disabled={upload.isPending}
-          onChange={(e) => onFile(e.target.files?.[0])}
+          onChange={(e) => {
+            add(e.target.files ?? [])
+            // so that choosing the same file again is a change too
+            e.target.value = ''
+          }}
         />
       </label>
-      <p className="mt-2 mb-3 text-center text-xs text-muted">PDF or Markdown, up to 10 MB.</p>
-      <ErrorText error={fileError ?? upload.error ?? list.error} />
+      <p className="mt-2 mb-3 text-center text-xs text-muted">Drop files here or upload. PDF or Markdown, up to 10 MB each.</p>
+      <span role="status" className="sr-only">
+        {left > 0 ? `Uploading, ${left} ${left === 1 ? 'file' : 'files'} left` : ''}
+      </span>
+      <UploadStatus items={items} onDismiss={dismissFailed} />
+      <ErrorText error={list.error} />
       <div className="min-h-0 flex-1 overflow-y-auto px-3">
         {list.isPending && <p className="text-sm text-muted">Loading…</p>}
         {list.data?.length === 0 && <p className="py-8 text-center text-sm text-muted">No documents yet.</p>}

@@ -5,7 +5,7 @@ import type { ChatEvent, ChatMessage, ChatSource, DocumentInfo, KnowledgeBase, U
 // - A question containing "markdown" is answered with tables, code blocks and lists.
 // - A question containing "web" goes through the web search steps, which repeat "grade_docs".
 // - "web", "summar" and "which documents" change the sources of the answer (see mockSources).
-// - An uploaded file whose name contains "fail" ends as FAILED.
+// - An uploaded file whose name contains "fail" ends as FAILED; with "reject" the upload itself fails.
 
 const DELAY_MS = 300
 const PENDING_MS = 2000
@@ -246,6 +246,7 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
   if (route === 'POST /knowledgeBases/upload') {
     const form = init.body as FormData
     const file = form.get('file') as File
+    if (file.name.toLowerCase().includes('reject')) return json({ detail: 'Test mode: simulated upload error' }, 500)
     const doc = newDocument(String(form.get('knowledge_base_id')), file.name, file.size)
     docs = [doc, ...docs]
     return json({ success: true, message: 'Queued', document: doc }, 202)

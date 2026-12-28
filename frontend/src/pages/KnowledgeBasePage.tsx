@@ -36,8 +36,8 @@ export default function KnowledgeBasePage() {
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2 pt-2 lg:flex-row lg:gap-0">
-          <DocumentsPanel kbId={kbId} />
-          <ChatPanel key={kbId} kbId={kbId} />
+          <DocumentsPanel key={`documents-${kbId}`} kbId={kbId} />
+          <ChatPanel key={`chat-${kbId}`} kbId={kbId} />
         </div>
       )}
     </div>
