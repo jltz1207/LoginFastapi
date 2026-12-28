@@ -25,3 +25,6 @@ storages/
 .claude/worktrees/
 
 artifacts/
+
+# Front Matter CMS generated data (frontmatter.json is the config: keep it tracked)
+.frontmatter/
