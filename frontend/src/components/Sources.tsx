@@ -43,7 +43,7 @@ const text = 'max-h-60 overflow-y-auto text-xs leading-relaxed break-words white
 
 function SourceDetails({ id, group }: { id: string; group: SourceGroup }) {
   return (
-    <div ref={reveal} id={id} className="space-y-3 rounded-xl border border-white/10 bg-panel p-3">
+    <div ref={reveal} id={id} className="animate-in space-y-3 rounded-xl border border-white/10 bg-panel p-3 fade-in-0">
       <p className="text-xs font-medium break-words text-ink">{group.label}</p>
       {group.url && (
         <a href={group.url.href} target="_blank" rel="noopener noreferrer" className="block text-xs break-all text-ink underline">

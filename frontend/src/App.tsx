@@ -5,6 +5,7 @@ import { ApiError } from './api/client'
 import { subscribe } from './auth/session'
 import { useSession } from './auth/useSession'
 import Layout from './components/Layout'
+import { Toaster } from './components/shadcn/sonner'
 import TestModeButton from './dev/TestModeButton'
 import AccountPage from './pages/AccountPage'
 import KnowledgeBasePage from './pages/KnowledgeBasePage'
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      <Toaster />
       {import.meta.env.DEV && <TestModeButton />}
     </QueryClientProvider>
   )

@@ -6,6 +6,7 @@ import type { ChatEvent, ChatMessage, ChatSource, DocumentInfo, KnowledgeBase, U
 // - A question containing "web" goes through the web search steps, which repeat "grade_docs".
 // - "web", "summar" and "which documents" change the sources of the answer (see mockSources).
 // - An uploaded file whose name contains "fail" ends as FAILED; with "reject" the upload itself fails.
+// - Deleting a document or knowledge base whose name contains "locked" fails.
 
 const DELAY_MS = 300
 const PENDING_MS = 2000
@@ -102,6 +103,8 @@ function advance(doc: DocumentInfo): DocumentInfo {
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
+const locked = (name?: string) =>
+  name?.toLowerCase().includes('locked') ? json({ detail: 'Test mode: simulated delete error' }, 409) : null
 const notFound = () => json({ detail: 'Not found' }, 404)
 
 const MARKDOWN_ANSWER = `### Tables
@@ -259,6 +262,8 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
   }
   id = route.match(/^DELETE \/knowledgeBases\/documents\/([^/]+)$/)?.[1]
   if (id) {
+    const error = locked(docs.find((d) => d.id === id)?.filename)
+    if (error) return error
     docs = docs.filter((d) => d.id !== id)
     return new Response(null, { status: 204 })
   }
@@ -266,6 +271,8 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
   if (id) return json(docs.filter((d) => d.knowledge_base_id === id).map(advance))
   id = route.match(/^DELETE \/knowledgeBases\/([^/]+)$/)?.[1]
   if (id) {
+    const error = locked(kbs.find((k) => k.id === id)?.title)
+    if (error) return error
     kbs = kbs.filter((k) => k.id !== id)
     docs = docs.filter((d) => d.knowledge_base_id !== id)
     messages = messages.filter((m) => m.knowledge_base_id !== id)

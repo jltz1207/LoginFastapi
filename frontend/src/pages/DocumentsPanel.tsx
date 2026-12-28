@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, type RefObject } from 'react'
 import { ALLOWED_EXTENSIONS, documents } from '../api/endpoints'
 import type { DocumentInfo, IngestionStatus } from '../api/types'
+import DeleteButton from '../components/DeleteButton'
 import { PlusIcon } from '../components/icons'
-import { Button, ErrorText } from '../components/ui'
+import { Skeleton, SkeletonArea } from '../components/shadcn/skeleton'
+import { ErrorText } from '../components/ui'
 import { useFileDrop } from './useFileDrop'
 import { useUploadQueue, type UploadItem } from './useUploadQueue'
 
@@ -22,7 +24,15 @@ function formatSize(bytes: number) {
 }
 
 /** Polls GET /knowledgeBases/documents/{id} until the document is INDEXED or FAILED. */
-function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
+function DocumentRow({
+  doc,
+  kbId,
+  focusAfterDelete,
+}: {
+  doc: DocumentInfo
+  kbId: string
+  focusAfterDelete: RefObject<HTMLElement | null>
+}) {
   const queryClient = useQueryClient()
   const status = useQuery({
     queryKey: ['document', doc.id],
@@ -42,25 +52,20 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
     }
   }, [done, doc.status, kbId, queryClient])
 
-  const remove = useMutation({
-    mutationFn: () => documents.remove(doc.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', kbId] }),
-  })
-
   return (
-    <li className="py-3">
+    <li className="animate-in py-3 fade-in-0">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium" title={current.filename}>{current.filename}</span>
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge[current.status]}`}>{current.status}</span>
-        <Button
-          variant="danger"
-          className="!px-2 !py-0.5 !text-xs"
-          disabled={remove.isPending || current.status === 'PROCESSING'}
+        <DeleteButton
+          name={current.filename}
+          description="This permanently deletes the document. Later answers will not use it."
+          onDelete={() => documents.remove(doc.id)}
+          onDeleted={() => void queryClient.invalidateQueries({ queryKey: ['documents', kbId] })}
+          focusAfterDelete={focusAfterDelete}
+          disabled={current.status === 'PROCESSING'}
           title={current.status === 'PROCESSING' ? 'Cannot delete while it is being processed' : undefined}
-          onClick={() => confirm(`Delete "${current.filename}"?`) && remove.mutate()}
-        >
-          Delete
-        </Button>
+        />
       </div>
       <p className="mt-1 text-xs text-muted">
         {formatSize(current.file_size_bytes)}
@@ -68,7 +73,6 @@ function DocumentRow({ doc, kbId }: { doc: DocumentInfo; kbId: string }) {
         {current.indexed_at && ` · indexed ${new Date(current.indexed_at).toLocaleString()}`}
       </p>
       {current.error_message && <p className="mt-1 text-xs text-red-300">{current.error_message}</p>}
-      <ErrorText error={remove.error} />
     </li>
   )
 }
@@ -106,6 +110,7 @@ export default function DocumentsPanel({ kbId }: { kbId: string }) {
   const list = useQuery({ queryKey: ['documents', kbId], queryFn: () => documents.list(kbId) })
   const { items, add, dismissFailed } = useUploadQueue(kbId)
   const { zoneRef, drag } = useFileDrop<HTMLElement>(add)
+  const heading = useRef<HTMLHeadingElement>(null)
   const left = items.filter((i) => i.state !== 'failed').length
 
   return (
@@ -116,14 +121,14 @@ export default function DocumentsPanel({ kbId }: { kbId: string }) {
       {drag !== 'none' && (
         // pointer-events-none keeps the drag events on the elements below
         <div
-          className={`pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed text-center text-sm font-medium ${
+          className={`pointer-events-none absolute inset-2 z-10 flex animate-in fade-in-0 items-center justify-center rounded-2xl border-2 border-dashed text-center text-sm font-medium ${
             drag === 'zone' ? 'border-accent bg-canvas/95 text-ink' : 'border-white/40 bg-canvas/80 text-muted'
           }`}
         >
           Drop PDF or Markdown files here
         </div>
       )}
-      <h2 className="px-3 py-2 text-ink">Documents</h2>
+      <h2 ref={heading} tabIndex={-1} className="px-3 py-2 text-ink outline-none">Documents</h2>
       <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-control px-4 py-2 text-sm font-medium focus-within:ring-2 focus-within:ring-white/60 hover:bg-white/15">
         <PlusIcon className="size-4" />
         Upload
@@ -146,10 +151,19 @@ export default function DocumentsPanel({ kbId }: { kbId: string }) {
       <UploadStatus items={items} onDismiss={dismissFailed} />
       <ErrorText error={list.error} />
       <div className="min-h-0 flex-1 overflow-y-auto px-3">
-        {list.isPending && <p className="text-sm text-muted">Loading…</p>}
+        {list.isPending && (
+          <SkeletonArea label="Loading documents…" className="space-y-6 py-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-5" />
+                <Skeleton className="h-3 w-2/3" />
+              </div>
+            ))}
+          </SkeletonArea>
+        )}
         {list.data?.length === 0 && <p className="py-8 text-center text-sm text-muted">No documents yet.</p>}
         <ul className="divide-y divide-white/10">
-          {list.data?.map((doc) => <DocumentRow key={doc.id} doc={doc} kbId={kbId} />)}
+          {list.data?.map((doc) => <DocumentRow key={doc.id} doc={doc} kbId={kbId} focusAfterDelete={heading} />)}
         </ul>
       </div>
     </section>

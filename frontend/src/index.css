@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @theme {
   --color-canvas: #0c0e13;
@@ -24,7 +25,21 @@ body { background: var(--color-canvas); color: var(--color-ink); }
 /* Keep browser autofill from painting its own background over the dark inputs. */
 input:-webkit-autofill {
   -webkit-text-fill-color: var(--color-ink);
-  transition: background-color 100000s;
+  transition: background-color 100000s !important; /* also with reduced motion, below */
+}
+
+/* Short colour changes on everything that can be clicked. In the base layer, so utilities can override it. */
+@layer base {
+  a, button, label { transition: color 150ms, background-color 150ms, border-color 150ms; }
+}
+
+/* Not 0: components such as the dialog wait for the end event of their animation. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Minimal styles for answers rendered by react-markdown (no typography plugin). */

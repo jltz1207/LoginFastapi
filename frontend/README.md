@@ -36,7 +36,7 @@ Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on
 
 - The data is in memory: a page reload resets it.
 - After logging out in test mode, any email and password work.
-- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; one containing `web` goes through the web search steps, which repeat "Checking relevance"; an uploaded file whose name contains `fail` ends as `FAILED`, and with `reject` the upload itself fails.
+- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; one containing `web` goes through the web search steps, which repeat "Checking relevance"; an uploaded file whose name contains `fail` ends as `FAILED`, and with `reject` the upload itself fails. Deleting something whose name contains `locked` fails.
 - The button and the mock are not part of `npm run build`.
 
 ## Build and lint
@@ -65,6 +65,14 @@ npm run lint
 | `src/auth/session.ts` | Token and user in `localStorage` |
 | `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
 | `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
+
+## UI components
+
+The dialog, toast and skeleton in `src/components/shadcn/` come from [shadcn/ui](https://ui.shadcn.com) (style `new-york-v4`). They were copied by hand, so there is no `components.json`:
+
+- In this app `accent` is the orange brand colour and `muted` is a text colour. shadcn uses the same names for backgrounds, so replace the colour classes of anything you copy with the variables in `src/index.css`.
+- Use the icons in `src/components/icons.tsx`. `lucide-react`, `next-themes` and `cn` are not installed.
+- Use `DeleteButton` for deletions, and `toast.success()` only for success: errors stay next to what failed.
 
 ## Behaviour worth knowing
 
