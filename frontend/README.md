@@ -36,7 +36,7 @@ Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on
 
 - The data is in memory: a page reload resets it.
 - After logging out in test mode, any email and password work.
-- A question containing `error` simulates a failed answer; an uploaded file whose name contains `fail` ends as `FAILED`.
+- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; an uploaded file whose name contains `fail` ends as `FAILED`.
 - The button and the mock are not part of `npm run build`.
 
 ## Build and lint
@@ -59,6 +59,7 @@ npm run lint
 | `src/api/client.ts` | `fetch` wrapper: adds the Bearer token and turns errors into `ApiError` |
 | `src/api/endpoints.ts` | One function per API call, plus the upload limits (`pdf`, `md`, 10 MB) copied from the backend |
 | `src/api/chatStream.ts` | Reads the SSE answer of `POST /chats/chat` with `fetch` + `ReadableStream` (`EventSource` only does GET) |
+| `src/components/Answer.tsx` | Renders an answer: GFM Markdown, code blocks, copy buttons |
 | `src/auth/session.ts` | Token and user in `localStorage` |
 | `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
 | `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
@@ -70,3 +71,6 @@ npm run lint
 - After an upload, each `PENDING` / `PROCESSING` document polls `GET /knowledgeBases/documents/{id}` every 2 seconds until it is `INDEXED` or `FAILED`.
 - A document cannot be deleted while it is `PROCESSING` (the API returns 409), so its Delete button is disabled.
 - Chat: `status` events show progress, `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
+- Answers are untrusted (they can quote documents and web pages), so raw HTML in them is not rendered. Do not add `rehype-raw`.
+- Code highlighting is a separate chunk, loaded with the first code block. To add a language, register it in `src/components/HighlightedCode.tsx`.
+- The copy buttons need HTTPS or localhost; on plain HTTP they show "Copy failed".

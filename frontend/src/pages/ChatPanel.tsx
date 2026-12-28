@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import Markdown from 'react-markdown'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { chats } from '../api/endpoints'
 import { streamChat } from '../api/chatStream'
+import Answer from '../components/Answer'
 import { ArrowUpIcon, StopIcon } from '../components/icons'
 import { ErrorText } from '../components/ui'
 
@@ -128,7 +128,8 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
   return (
     <section className="flex h-[80dvh] min-w-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1">
       <h2 className="px-7 pt-6 pb-2 text-ink">Chat</h2>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+      {/* relative: keeps absolutely positioned content (sr-only text) inside this scroll area */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-4">
         <div className="mx-auto max-w-[48rem] space-y-4 py-2">
           {history.isPending && <p className="text-sm text-muted">Loading history…</p>}
           <ErrorText error={history.error} />
@@ -139,7 +140,7 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
             m.role === 'USER' ? (
               <Bubble key={m.id} role="user">{m.content}</Bubble>
             ) : (
-              <Bubble key={m.id} role="ai"><Markdown>{m.content}</Markdown></Bubble>
+              <Bubble key={m.id} role="ai"><Answer content={m.content} /></Bubble>
             )
           ))}
           {turn && (
@@ -148,7 +149,7 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
               {(turn.answer || turn.status || streaming) && (
                 <Bubble role="ai">
                   {turn.answer ? (
-                    <Markdown>{turn.answer}</Markdown>
+                    <Answer content={turn.answer} streaming={streaming} />
                   ) : (
                     <span className="text-muted">{turn.status ?? 'Thinking…'}</span>
                   )}

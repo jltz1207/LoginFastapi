@@ -2,6 +2,7 @@ import type { ChatEvent, ChatMessage, DocumentInfo, KnowledgeBase, User } from '
 
 // In-memory stand-in for the backend, used in test mode only. A page reload resets the data.
 // - A question containing "error" makes the chat answer fail.
+// - A question containing "markdown" is answered with tables, code blocks and lists.
 // - An uploaded file whose name contains "fail" ends as FAILED.
 
 const DELAY_MS = 300
@@ -94,9 +95,47 @@ function advance(doc: DocumentInfo): DocumentInfo {
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const notFound = () => json({ detail: 'Not found' }, 404)
 
+const MARKDOWN_ANSWER = `### Tables
+
+| Setting | Default | Description | Where it is read | Changed by |
+|---|:---:|---|---|---:|
+| \`PARTITION_METHOD\` | 3 | One collection per tenant | \`app/vectorstore/collection_manager.py\` | restart |
+| \`GRAPH_STRATEGY\` | 4 | Routed graph | \`app/agent/graphs/base.py\` | restart |
+
+### Code
+
+\`\`\`python
+# A line that is too long for a phone, so it has to scroll inside the block and not widen the page
+def greet(name: str = "world") -> str:
+    return f"Hello, {name}! <b>not bold</b>"
+\`\`\`
+
+\`\`\`sql
+SELECT id, filename FROM documents WHERE status = 'INDEXED' ORDER BY indexed_at DESC LIMIT 10;
+\`\`\`
+
+\`\`\`brainfuck
++++ a language without highlighting +++
+\`\`\`
+
+    an indented block without a language
+
+### Lists
+
+- [x] Finished task
+- [ ] Open task
+
+1. First
+   - Nested
+2. Second, with a [link](https://example.com) and a footnote[^1]
+
+<img src="x" onerror="alert('raw HTML must not run')">
+
+[^1]: The footnote text.`
+
 function chat(kbId: string, question: string, signal?: AbortSignal | null): Response {
   const encoder = new TextEncoder()
-  const answer = `This is a **test mode** answer to:\n\n> ${question.replace(/\n/g, '\n> ')}\n\n- No backend was called\n- The text is streamed in small pieces, like a real answer`
+  const answer = question.toLowerCase().includes('markdown') ? MARKDOWN_ANSWER : `This is a **test mode** answer to:\n\n> ${question.replace(/\n/g, '\n> ')}\n\n- No backend was called\n- The text is streamed in small pieces, like a real answer`
 
   async function* events(): AsyncGenerator<ChatEvent> {
     yield { type: 'status', node: 'resolve' }

@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: in-progress
 ---
 
 # 前端 UI 改進計劃
@@ -8,11 +8,11 @@ status: backlog
 |---|---|
 | Author | `LAPTOP-I592N3QF\user` |
 | Created | 2026-12-28 |
-| Branches | `master` |
+| Branches | `master`<br>`claude/ui-plan-phase-3-5e6cf8` |
 | Base commit | `6287d2e` |
-| Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75` |
+| Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517` |
 
-> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。各項的做法還沒實作，也沒實測。
+> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 3 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
 
 ## Context
 
@@ -89,11 +89,26 @@ flowchart LR
 
 **現況**：`react-markdown` 沒有裝 plugin，所以 GFM table 不會被解析；code block 沒有 highlighting。
 
-- [ ] 加 `remark-gfm`，支援 table、task list；寬的 table 在自己的區塊內橫向捲動。
-- [ ] Code highlighting，並顯示語言名稱。選套件前先比較 bundle 大小，只載入常用語言。
-- [ ] 複製按鈕：每個 code block 一個，整則回答一個（複製原始 Markdown）。
-- [ ] 回答裡的連結在新分頁開啟。
-- [ ] 不要開啟 raw HTML（`rehype-raw`）：回答可能包含文件或網頁的內容，有 XSS 風險。
+- [x] 加 `remark-gfm`，支援 table、task list；寬的 table 在自己的區塊內橫向捲動。
+- [x] Code highlighting，並顯示語言名稱。選套件前先比較 bundle 大小，只載入常用語言。
+- [x] 複製按鈕：每個 code block 一個，整則回答一個（複製原始 Markdown）。
+- [x] 回答裡的連結在新分頁開啟。
+- [x] 不要開啟 raw HTML（`rehype-raw`）：回答可能包含文件或網頁的內容，有 XSS 風險。
+
+**實作結果**（2026-12-28，只在 test mode 測過，沒有接真 backend）
+- Markdown 設定集中在 `components/Answer.tsx`，歷史訊息和串流中的回答共用。
+- Highlighting 用 `lowlight`，註冊 16 種語言，拆成獨立 chunk，出現第一個 code block 時才載入。比較時各套件的 JS 大小（用 Vite 分開 build，`lowlight`、`highlight.js`、`shiki` 載入同樣的 16 種語言，其餘用套件預設）：
+
+  | 套件 | raw | gzip |
+  |---|---|---|
+  | `prism-react-renderer` | 84.9 kB | 25.8 kB |
+  | `highlight.js` core | 83.7 kB | 27.5 kB |
+  | **`lowlight`** | 85.8 kB | 29.5 kB |
+  | `rehype-highlight` | 169.8 kB | 49.3 kB |
+  | `shiki`（JS engine） | 1,066.9 kB | 171.6 kB |
+
+  `highlight.js` 只小 2 kB，但輸出 HTML 字串，要用 `dangerouslySetInnerHTML`；`lowlight` 輸出節點樹，不用。
+- 主 bundle 從 gzip 135.7 kB 增加到 150.5 kB，主要來自 `remark-gfm`。
 
 **完成條件**：含 table、code、list 的回答在串流途中和完成後都正常；375px 寬沒有橫向溢出。
 

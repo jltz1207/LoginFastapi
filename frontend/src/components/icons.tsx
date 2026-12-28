@@ -41,5 +41,11 @@ export const FolderIcon = icon(
   <path fill="currentColor" d="M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />,
 )
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />)
+export const CopyIcon = icon(
+  <>
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </>,
+)
 export const ArrowUpIcon = icon(<path d="M12 19V5M6 11l6-6 6 6" />)
 export const StopIcon = icon(<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />)
