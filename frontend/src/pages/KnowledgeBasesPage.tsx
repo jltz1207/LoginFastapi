@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { knowledgeBases } from '../api/endpoints'
+import DeleteButton from '../components/DeleteButton'
 import HeroScene from '../components/HeroScene'
 import { FolderIcon } from '../components/icons'
+import { Skeleton, SkeletonArea } from '../components/shadcn/skeleton'
 import { Button, ErrorText } from '../components/ui'
 
 // Card colours, repeated in list order. The text colour applies to the icon.
@@ -18,21 +21,21 @@ const TINTS = [
   'bg-[#472529] text-[#f3b6bb]',
 ]
 
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-7 gap-y-6 pr-1'
+
 export default function KnowledgeBasesPage() {
   const queryClient = useQueryClient()
   const [title, setTitle] = useState('')
+  const listHeading = useRef<HTMLHeadingElement>(null)
   const list = useQuery({ queryKey: ['knowledgeBases'], queryFn: knowledgeBases.list })
 
   const create = useMutation({
     mutationFn: () => knowledgeBases.create(title.trim()),
-    onSuccess: () => {
+    onSuccess: (kb) => {
       setTitle('')
+      toast.success(`Created "${kb.title}"`)
       return queryClient.invalidateQueries({ queryKey: ['knowledgeBases'] })
     },
-  })
-  const remove = useMutation({
-    mutationFn: knowledgeBases.remove,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledgeBases'] }),
   })
 
   const submit = (e: FormEvent) => {
@@ -63,15 +66,19 @@ export default function KnowledgeBasesPage() {
         <div className="mt-2 empty:hidden"><ErrorText error={create.error} /></div>
       </section>
 
-      <h2 className="mt-10 mb-4 text-sm font-semibold">Your knowledge bases</h2>
-      {list.isPending && <p className="text-sm text-muted">Loading…</p>}
-      <ErrorText error={list.error ?? remove.error} />
+      <h2 ref={listHeading} tabIndex={-1} className="mt-10 mb-4 text-sm font-semibold outline-none">Your knowledge bases</h2>
+      {list.isPending && (
+        <SkeletonArea label="Loading knowledge bases…" className={GRID}>
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[147px]" />)}
+        </SkeletonArea>
+      )}
+      <ErrorText error={list.error} />
       {list.data?.length === 0 && <p className="text-sm text-muted">No knowledge bases yet.</p>}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-7 gap-y-6 pr-1">
+      <ul className={GRID}>
         {list.data?.map((kb, i) => (
           <li
             key={kb.id}
-            className={`flex min-h-[147px] flex-col p-3.5 shadow-[3px_3px_0_var(--color-canvas),4px_4px_0_1px_#4a5162] ${TINTS[i % TINTS.length]}`}
+            className={`flex min-h-[147px] animate-in flex-col fade-in-0 p-3.5 shadow-[3px_3px_0_var(--color-canvas),4px_4px_0_1px_#4a5162] ${TINTS[i % TINTS.length]}`}
           >
             <FolderIcon className="size-4" />
             <Link to={`/kb/${kb.id}`} className="mt-2.5 line-clamp-2 text-sm font-semibold break-words text-ink hover:underline">
@@ -82,16 +89,13 @@ export default function KnowledgeBasesPage() {
             </span>
             <div className="mt-auto pt-3">
               <div className="border-t border-white/25 pt-2 text-right">
-                <Button
-                  variant="danger"
-                  className="!px-2 !py-0.5 !text-xs"
-                  disabled={remove.isPending}
-                  onClick={() => {
-                    if (confirm(`Delete "${kb.title}" with all its documents and chat history?`)) remove.mutate(kb.id)
-                  }}
-                >
-                  Delete
-                </Button>
+                <DeleteButton
+                  name={kb.title}
+                  description="This permanently deletes the knowledge base, all its documents and its chat history."
+                  onDelete={() => knowledgeBases.remove(kb.id)}
+                  onDeleted={() => void queryClient.invalidateQueries({ queryKey: ['knowledgeBases'] })}
+                  focusAfterDelete={listHeading}
+                />
               </div>
             </div>
           </li>

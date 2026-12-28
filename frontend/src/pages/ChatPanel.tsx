@@ -5,6 +5,7 @@ import { streamChat } from '../api/chatStream'
 import type { ChatMessage } from '../api/types'
 import Answer from '../components/Answer'
 import { ArrowDownIcon, ArrowUpIcon, StopIcon } from '../components/icons'
+import { Skeleton, SkeletonArea } from '../components/shadcn/skeleton'
 import Sources from '../components/Sources'
 import StepTimeline from '../components/StepTimeline'
 import { ErrorText } from '../components/ui'
@@ -184,7 +185,14 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
       {/* relative: keeps absolutely positioned content (sr-only text) inside this scroll area */}
       <div ref={scrollerRef} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-4">
         <div className="mx-auto max-w-[48rem] space-y-4 py-2">
-          {history.isPending && <p className="text-sm text-muted">Loading history…</p>}
+          {history.isPending && (
+            <SkeletonArea label="Loading history…" className="space-y-4">
+              <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
+              <Skeleton className="h-28 w-4/5 rounded-2xl" />
+              <Skeleton className="ml-auto h-10 w-1/3 rounded-2xl" />
+              <Skeleton className="h-20 w-3/5 rounded-2xl" />
+            </SkeletonArea>
+          )}
           <ErrorText error={history.error} />
           {history.data?.length === 0 && !turn && (
             <div className="pt-[12vh]">
@@ -245,7 +253,7 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
         {!following && (
           <button
             type="button"
-            className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/20 bg-raised px-3 py-1.5 text-xs text-ink shadow-lg hover:bg-line"
+            className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 animate-in items-center fade-in-0 gap-1.5 rounded-full border border-white/20 bg-raised px-3 py-1.5 text-xs text-ink shadow-lg hover:bg-line"
             onClick={scrollToBottom}
           >
             <ArrowDownIcon className="size-3.5" />

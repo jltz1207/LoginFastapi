@@ -4,6 +4,7 @@ const compact = 'rounded-md px-3 py-1.5 text-sm font-medium'
 const buttonStyles = {
   primary: `${compact} bg-accent text-black hover:bg-accent-hover`,
   action: 'rounded-md px-8 py-3 text-sm font-medium bg-action text-white hover:bg-action-hover',
+  secondary: `${compact} border border-white/20 text-ink hover:bg-white/10`,
   light: 'rounded-full px-4 py-3 font-medium bg-white text-black hover:bg-neutral-200',
   danger: `${compact} border border-red-400/40 text-red-300 hover:bg-red-500/15`,
 }
@@ -15,7 +16,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof buttonStyles }) {
   return (
     <button
-      className={`disabled:cursor-not-allowed disabled:opacity-50 ${buttonStyles[variant]} ${className}`}
+      className={`disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${buttonStyles[variant]} ${className}`}
       {...props}
     />
   )

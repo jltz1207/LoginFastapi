@@ -8,11 +8,11 @@ status: in-progress
 |---|---|
 | Author | `LAPTOP-I592N3QF\user` |
 | Created | 2026-12-28 |
-| Branches | `master`<br>`claude/ui-plan-phase-3-5e6cf8` |
+| Branches | `master`<br>`feature/ui-plan-phase-3-5e6cf8` |
 | Base commit | `6287d2e` |
-| Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517` |
+| Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517`<br>`e2557e65-b072-43f8-bafd-22ad46f5040c` |
 
-> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 1–4 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
+> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。六項都已實作並在 test mode 實測；第 1、2、5 項還沒接真 backend 測。
 
 ## Context
 
@@ -153,10 +153,17 @@ flowchart LR
 
 **現況**：一次只能選一個檔案，沒有拖放。
 
-- [ ] 文件區支援拖放，拖入時顯示明顯的放置區。
-- [ ] 支援一次選多個檔案。後端每個 request 只收一個檔案，所以前端逐一上傳。
-- [ ] 每個檔案各自檢查副檔名和 10 MB 上限；一個失敗不影響其他檔案，並顯示是哪個檔案、什麼原因。
-- [ ] 保留鍵盤可操作的 Upload 按鈕，不能只靠拖放。
+- [x] 文件區支援拖放，拖入時顯示明顯的放置區。
+- [x] 支援一次選多個檔案。後端每個 request 只收一個檔案，所以前端逐一上傳。
+- [x] 每個檔案各自檢查副檔名和 10 MB 上限；一個失敗不影響其他檔案，並顯示是哪個檔案、什麼原因。
+- [x] 保留鍵盤可操作的 Upload 按鈕，不能只靠拖放。
+
+**實作結果**（2026-12-29）
+- 上傳佇列在 `pages/useUploadQueue.ts`，拖放在 `pages/useFileDrop.ts`。
+- 上傳途中可以再加檔案；離開頁面後，佇列會繼續上傳。登入失效（401）時停止其餘檔案。
+- 檔案拖到頁面任何位置都會顯示放置區，但只有放在文件區才上傳；放在其他位置會被忽略，不會讓瀏覽器開啟檔案而離開頁面。
+- 拖放用模擬的 drag event 在 test mode 測過，還沒用滑鼠從檔案總管實際拖過。
+- [ ] 接真 backend 測一次。
 
 **完成條件**：一次拖入 3 個檔案，其中 1 個類型不支援：另外 2 個到達 `INDEXED`，錯誤訊息指出是哪個檔案。
 
@@ -164,10 +171,18 @@ flowchart LR
 
 **現況**：刪除 KB 和刪除文件都用瀏覽器的 `confirm()`；載入中只有文字。
 
-- [ ] 用 dialog 取代兩處 `confirm()`：說明會刪除什麼，刪除期間停用按鈕，失敗時在 dialog 內顯示錯誤。
-- [ ] 用 toast 顯示建立、刪除、儲存成功。錯誤仍留在相關的位置，不要只用 toast。
-- [ ] KB 列表、文件列表、chat 歷史用 skeleton 取代「Loading…」。
-- [ ] 加上短的過場動畫，並遵守 `prefers-reduced-motion`。
+- [x] 用 dialog 取代兩處 `confirm()`：說明會刪除什麼，刪除期間停用按鈕，失敗時在 dialog 內顯示錯誤。
+- [x] 用 toast 顯示建立、刪除、儲存成功。錯誤仍留在相關的位置，不要只用 toast。
+- [x] KB 列表、文件列表、chat 歷史用 skeleton 取代「Loading…」。
+- [x] 加上短的過場動畫，並遵守 `prefers-reduced-motion`。
+
+**實作結果**（2026-12-29，只在 test mode 測過）
+- 決定採用 shadcn/ui（`new-york-v4`）的 alert-dialog、sonner、skeleton，放在 `components/shadcn/`。
+- 原始碼是手動複製，沒有用 CLI：專案的 `accent`（橘色）和 `muted`（文字色）與 shadcn 同名但意思不同，直接安裝會改壞配色。新增 `radix-ui`、`sonner`、`tw-animate-css`；不裝 `lucide-react`、`next-themes`、`cn`。
+- 兩處刪除共用 `components/DeleteButton.tsx`。刪除成功後原按鈕已消失，所以 focus 移到該列表的標題。
+- 刪除期間不能用 Esc 或 Cancel 關閉 dialog。
+- 主 bundle 從 gzip 153.8 kB 增加到 183.4 kB（raw 596 kB，超過 Vite 的 500 kB 提示）。
+- Reduced motion 是把規則強制套用來測，沒有切換作業系統設定。
 
 **完成條件**：程式碼沒有 `confirm(`；dialog 可用鍵盤操作（focus 留在 dialog 內、Esc 關閉、關閉後 focus 回到原按鈕）。
 
@@ -175,7 +190,6 @@ flowchart LR
 
 ## 未決定
 
-- **是否採用 shadcn/ui**：第 6 項的 dialog、toast 可以用它，但會多出 dependency，也要把它的主題對應到現有的色彩變數。不採用的話，dialog 可用原生 `<dialog>`。第 6 項開始前決定。
 - **是否安裝 UI skill**：候選是 Anthropic 的 [`frontend-design`](https://github.com/anthropics/skills/tree/main/skills/frontend-design) 和 shadcn/ui 的 [`shadcn`](https://github.com/shadcn-ui/ui/tree/main/skills/shadcn)。內容還沒讀過，安裝前要先看。
 
 ## 不在範圍內

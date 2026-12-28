@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { users } from '../api/endpoints'
 import type { User } from '../api/types'
 import { getSession, setSession } from '../auth/session'
@@ -10,10 +11,6 @@ import { Button, ErrorText, Input } from '../components/ui'
 function keepUser(user: User) {
   const session = getSession()
   if (session) setSession({ ...session, user: { ...user, token: null } })
-}
-
-function Saved({ show }: { show: boolean }) {
-  return show ? <span className="text-sm text-emerald-300">Saved.</span> : null
 }
 
 function FormError({ error }: { error: unknown }) {
@@ -33,7 +30,10 @@ function ProfileForm({ user }: { user: User }) {
         ...(firstName ? { first_name: firstName } : {}),
         ...(lastName ? { last_name: lastName } : {}),
       }),
-    onSuccess: keepUser,
+    onSuccess: (u) => {
+      keepUser(u)
+      toast.success('Profile saved')
+    },
   })
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -47,9 +47,8 @@ function ProfileForm({ user }: { user: User }) {
       <Input label="First name" placeholder="unchanged" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
       <Input label="Last name" placeholder="unchanged" value={lastName} onChange={(e) => setLastName(e.target.value)} />
       <FormError error={save.error} />
-      <div className="flex items-center gap-3 sm:col-span-2">
+      <div className="sm:col-span-2">
         <Button type="submit" variant="action" disabled={save.isPending}>Save</Button>
-        <Saved show={save.isSuccess} />
       </div>
     </form>
   )
@@ -63,6 +62,7 @@ function EmailForm({ user }: { user: User }) {
     onSuccess: (u) => {
       setCurrentPassword('')
       keepUser(u)
+      toast.success('Email changed')
     },
   })
   const submit = (e: FormEvent) => {
@@ -74,9 +74,8 @@ function EmailForm({ user }: { user: User }) {
       <Input label="New email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       <Input label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
       <FormError error={save.error} />
-      <div className="flex items-center gap-3 sm:col-span-2">
+      <div className="sm:col-span-2">
         <Button type="submit" variant="action" disabled={save.isPending}>Change email</Button>
-        <Saved show={save.isSuccess} />
       </div>
     </form>
   )
@@ -90,7 +89,10 @@ function PasswordForm({ user }: { user: User }) {
   const save = useMutation({
     mutationFn: () => users.changePassword({ id: user.id, password, current_password: currentPassword }),
     // The change bumps token_version, so this token is now invalid: log in again.
-    onSuccess: () => setSession(null),
+    onSuccess: () => {
+      toast.success('Password changed. Log in with the new password.')
+      setSession(null)
+    },
   })
   const submit = (e: FormEvent) => {
     e.preventDefault()

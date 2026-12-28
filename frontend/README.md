@@ -36,7 +36,7 @@ Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on
 
 - The data is in memory: a page reload resets it.
 - After logging out in test mode, any email and password work.
-- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; one containing `web` goes through the web search steps, which repeat "Checking relevance"; an uploaded file whose name contains `fail` ends as `FAILED`.
+- A question containing `error` simulates a failed answer; one containing `markdown` is answered with tables, code blocks and lists; one containing `web` goes through the web search steps, which repeat "Checking relevance"; an uploaded file whose name contains `fail` ends as `FAILED`, and with `reject` the upload itself fails. Deleting something whose name contains `locked` fails.
 - The button and the mock are not part of `npm run build`.
 
 ## Build and lint
@@ -66,11 +66,20 @@ npm run lint
 | `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
 | `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
 
+## UI components
+
+The dialog, toast and skeleton in `src/components/shadcn/` come from [shadcn/ui](https://ui.shadcn.com) (style `new-york-v4`). They were copied by hand, so there is no `components.json`:
+
+- In this app `accent` is the orange brand colour and `muted` is a text colour. shadcn uses the same names for backgrounds, so replace the colour classes of anything you copy with the variables in `src/index.css`.
+- Use the icons in `src/components/icons.tsx`. `lucide-react`, `next-themes` and `cn` are not installed.
+- Use `DeleteButton` for deletions, and `toast.success()` only for success: errors stay next to what failed.
+
 ## Behaviour worth knowing
 
 - **401** on any authenticated request clears the session and goes back to login. **403** (e.g. wrong current password) only shows the error.
 - Changing the password bumps `token_version` on the server, so the old token stops working. The app logs out right after the change.
 - After an upload, each `PENDING` / `PROCESSING` document polls `GET /knowledgeBases/documents/{id}` every 2 seconds until it is `INDEXED` or `FAILED`.
+- Files can be chosen or dropped on the document panel, several at once. They are uploaded one at a time (`src/pages/useUploadQueue.ts`), and one bad file does not stop the others.
 - A document cannot be deleted while it is `PROCESSING` (the API returns 409), so its Delete button is disabled.
 - Chat: `status` events build a timeline of steps (timed in the browser, not saved, so it is gone after a reload), `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
 - The chat follows the answer only while it is scrolled to the bottom (`src/pages/useStickToBottom.ts`). Scrolling up stops that and shows "Jump to latest".

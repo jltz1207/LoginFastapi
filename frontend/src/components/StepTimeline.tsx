@@ -58,7 +58,7 @@ export default function StepTimeline({
         <ChevronIcon className={`size-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ol className="mt-1 ml-3 space-y-1 border-l border-white/15 py-1 pl-4">
+        <ol className="mt-1 ml-3 animate-in space-y-1 fade-in-0 border-l border-white/15 py-1 pl-4">
           {/* Steps are only ever appended and a node can repeat, so the index is the stable key. */}
           {steps.map((step, i) => (
             <li key={i} className={`flex items-center gap-2 ${step.state === 'running' ? 'text-ink' : ''}`}>
