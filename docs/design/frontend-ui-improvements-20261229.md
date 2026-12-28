@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: finished
 ---
 
 # 前端 UI 改進計劃
@@ -12,7 +12,7 @@ status: in-progress
 | Base commit | `6287d2e` |
 | Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517`<br>`e2557e65-b072-43f8-bafd-22ad46f5040c` |
 
-> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。六項都已實作並在 test mode 實測；第 1、2、5 項還沒接真 backend 測。
+> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。六項都已實作並在 test mode 實測；第 1、2、5 項另由使用者接真 backend 測過。
 
 ## Context
 
@@ -67,7 +67,7 @@ status: in-progress
 - 來源在回答結束、重新讀歷史後才出現，SSE 沒有新增事件。
 - 已知限制：LLM 在 `generate` 裡自己呼叫網頁搜尋 tool 的結果，不會列為來源（原本就是這樣）。
 - 後端有 unit test；前端在 test mode 測過四種來源、舊訊息和 `javascript:` 網址。
-- [ ] 接真 backend 測一次。
+- [x] 接真 backend 測一次（2026-12-29，由使用者測試）。
 
 **完成條件**：檢索、網頁、GLOBAL、METADATA 四種來源都能正確顯示；舊訊息不會壞。
 
@@ -96,7 +96,7 @@ flowchart LR
 - Timeline 在 `components/StepTimeline.tsx`，步驟和文字在 `pages/chatSteps.ts`。
 - 回答完成後，最近一則回答仍保留收合的 timeline；重新整理後消失，因為後端沒有儲存步驟。
 - Test mode 測過：重複步驟、`error`、第一個 token 前後按 Stop。
-- [ ] 接真 backend 測一次。
+- [x] 接真 backend 測一次（2026-12-29，由使用者測試）。
 
 **完成條件**：等待期間畫面持續有變化；Stop 和 `error` 之後，沒有步驟停在「進行中」。
 
@@ -163,7 +163,7 @@ flowchart LR
 - 上傳途中可以再加檔案；離開頁面後，佇列會繼續上傳。登入失效（401）時停止其餘檔案。
 - 檔案拖到頁面任何位置都會顯示放置區，但只有放在文件區才上傳；放在其他位置會被忽略，不會讓瀏覽器開啟檔案而離開頁面。
 - 拖放用模擬的 drag event 在 test mode 測過，還沒用滑鼠從檔案總管實際拖過。
-- [ ] 接真 backend 測一次。
+- [x] 接真 backend 測一次（2026-12-29，由使用者測試）。
 
 **完成條件**：一次拖入 3 個檔案，其中 1 個類型不支援：另外 2 個到達 `INDEXED`，錯誤訊息指出是哪個檔案。
 
