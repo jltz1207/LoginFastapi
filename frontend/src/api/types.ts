@@ -68,6 +68,17 @@ export interface DocumentUploadResponse {
 
 export type Role = 'USER' | 'AI' | 'SYSTEM'
 
+/** Something the LLM was given to answer with. Fields a source does not have are null. */
+export interface ChatSource {
+  number: number
+  document_id: string | null
+  filename: string | null
+  /** Chunk, summary or web page text. null when the answer only lists documents. */
+  content: string | null
+  /** Web search results only */
+  url: string | null
+}
+
 export interface ChatMessage {
   id: string
   knowledge_base_id: string
@@ -76,7 +87,8 @@ export interface ChatMessage {
   content: string
   status: 'SENT' | 'STREAMING' | 'FAILED'
   model: string | null
-  sources: unknown
+  /** One formatted string on messages from before 2026-12-29 */
+  sources: ChatSource[] | string | null
   created_dt: string | null
 }
 

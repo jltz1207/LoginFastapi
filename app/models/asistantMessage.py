@@ -78,7 +78,8 @@ class AsistantMessage(Base):
     model: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     prompt_tokens: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     completion_tokens: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    sources: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    # A list of `ChatSource` dicts. Rows from before 2026-12-29 hold one string ("Document 1: ...").
+    sources: Mapped[Optional[list[dict]]] = mapped_column(JSON, nullable=True)
 
     created_dt: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),

@@ -5,6 +5,7 @@ import { streamChat } from '../api/chatStream'
 import type { ChatMessage } from '../api/types'
 import Answer from '../components/Answer'
 import { ArrowDownIcon, ArrowUpIcon, StopIcon } from '../components/icons'
+import Sources from '../components/Sources'
 import StepTimeline from '../components/StepTimeline'
 import { ErrorText } from '../components/ui'
 import { endSteps, startStep, type Step } from './chatSteps'
@@ -215,6 +216,7 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
               <Fragment key={m.id}>
                 {answered?.messageId === m.id && <StepTimeline steps={answered.steps} route={answered.route} answering />}
                 <Bubble role="ai"><Answer content={m.content} /></Bubble>
+                <Sources sources={m.sources} />
               </Fragment>
             )
           ))}

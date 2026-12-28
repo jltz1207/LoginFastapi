@@ -1,9 +1,10 @@
-import type { ChatEvent, ChatMessage, DocumentInfo, KnowledgeBase, User } from '../api/types'
+import type { ChatEvent, ChatMessage, ChatSource, DocumentInfo, KnowledgeBase, User } from '../api/types'
 
 // In-memory stand-in for the backend, used in test mode only. A page reload resets the data.
 // - A question containing "error" makes the chat answer fail.
 // - A question containing "markdown" is answered with tables, code blocks and lists.
 // - A question containing "web" goes through the web search steps, which repeat "grade_docs".
+// - "web", "summar" and "which documents" change the sources of the answer (see mockSources).
 // - An uploaded file whose name contains "fail" ends as FAILED.
 
 const DELAY_MS = 300
@@ -57,7 +58,12 @@ const newDocument = (kbId: string, filename: string, size: number): DocumentInfo
   }
 }
 
-const newMessage = (kbId: string, role: ChatMessage['role'], content: string): ChatMessage => ({
+const newMessage = (
+  kbId: string,
+  role: ChatMessage['role'],
+  content: string,
+  sources: ChatMessage['sources'] = null,
+): ChatMessage => ({
   id: crypto.randomUUID(),
   knowledge_base_id: kbId,
   sequence_number: messages.length + 1,
@@ -65,7 +71,7 @@ const newMessage = (kbId: string, role: ChatMessage['role'], content: string): C
   content,
   status: 'SENT',
   model: role === 'AI' ? 'test-mode' : null,
-  sources: null,
+  sources,
   created_dt: now(),
 })
 
@@ -76,7 +82,9 @@ let docs: DocumentInfo[] = [
 ]
 let messages: ChatMessage[] = []
 messages.push(newMessage('demo', 'USER', 'What is this knowledge base?'))
-messages.push(newMessage('demo', 'AI', 'A **demo** with fake data. Nothing here reaches a backend.'))
+messages.push(newMessage('demo', 'AI', 'A **demo** with fake data. Nothing here reaches a backend.',
+  // the format of messages saved before 2026-12-29
+  'Document 1: An old message keeps its sources as one string.\nDocument 2: It is shown as plain text.'))
 
 /** Moves an uploaded document through PENDING → PROCESSING → INDEXED / FAILED by its age. */
 function advance(doc: DocumentInfo): DocumentInfo {
@@ -134,6 +142,35 @@ SELECT id, filename FROM documents WHERE status = 'INDEXED' ORDER BY indexed_at 
 
 [^1]: The footnote text.`
 
+/** One example of each kind of source the backend returns. */
+function mockSources(kbId: string, question: string): ChatSource[] {
+  const q = question.toLowerCase()
+  const kbDocs = docs.filter((d) => d.knowledge_base_id === kbId && d.status === 'INDEXED')
+  let sources: Partial<ChatSource>[]
+  if (q.includes('web')) {
+    sources = [
+      { url: 'https://www.example.com/articles/1', content: 'Example article\nText of the first web result.' },
+      { url: 'https://example.org/a-very-long-path/that-has-to-wrap-on-a-phone/index.html?query=value', content: 'Another page\nText of the second web result.' },
+      { url: 'javascript:alert(1)', content: 'A result with an address that must not become a link.' },
+    ]
+  } else if (q.includes('which documents')) {
+    sources = kbDocs.map((d) => ({ document_id: d.id, filename: d.filename }))
+  } else if (q.includes('summar')) {
+    sources = Array.from({ length: 9 }, (_, i) => ({
+      document_id: `summary-${i + 1}`,
+      filename: `report-with-a-rather-long-file-name-${i + 1}.pdf`,
+      content: `Summary of report ${i + 1}.`,
+    }))
+  } else {
+    sources = kbDocs.flatMap((d) => [
+      { document_id: d.id, filename: d.filename, content: 'First chunk.\nDocument 2: this line is part of the first chunk. <b>Not bold</b>' },
+      { document_id: d.id, filename: d.filename, content: 'Second chunk of the same file. '.repeat(40) },
+    ])
+    sources.push({ document_id: 'deleted', content: 'A chunk whose file name is not known.' })
+  }
+  return sources.map((s, i) => ({ number: i + 1, document_id: null, filename: null, content: null, url: null, ...s }))
+}
+
 function chat(kbId: string, question: string, signal?: AbortSignal | null): Response {
   const encoder = new TextEncoder()
   const answer = question.toLowerCase().includes('markdown') ? MARKDOWN_ANSWER : `This is a **test mode** answer to:\n\n> ${question.replace(/\n/g, '\n> ')}\n\n- No backend was called\n- The text is streamed in small pieces, like a real answer`
@@ -164,7 +201,7 @@ function chat(kbId: string, question: string, signal?: AbortSignal | null): Resp
       await sleep(50)
       yield { type: 'token', content }
     }
-    messages.push(newMessage(kbId, 'USER', question), newMessage(kbId, 'AI', answer))
+    messages.push(newMessage(kbId, 'USER', question), newMessage(kbId, 'AI', answer, mockSources(kbId, question)))
     kbs = kbs.map((k) => (k.id === kbId ? { ...k, last_message_at: now() } : k))
     yield { type: 'done' }
   }

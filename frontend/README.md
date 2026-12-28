@@ -60,6 +60,7 @@ npm run lint
 | `src/api/endpoints.ts` | One function per API call, plus the upload limits (`pdf`, `md`, 10 MB) copied from the backend |
 | `src/api/chatStream.ts` | Reads the SSE answer of `POST /chats/chat` with `fetch` + `ReadableStream` (`EventSource` only does GET) |
 | `src/components/Answer.tsx` | Renders an answer: GFM Markdown, code blocks, copy buttons |
+| `src/components/Sources.tsx` | Source chips below an answer, grouped by file or web page |
 | `src/components/StepTimeline.tsx` | Progress steps of an answer; labels and timing are in `src/pages/chatSteps.ts` |
 | `src/auth/session.ts` | Token and user in `localStorage` |
 | `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
@@ -74,6 +75,8 @@ npm run lint
 - Chat: `status` events build a timeline of steps (timed in the browser, not saved, so it is gone after a reload), `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
 - The chat follows the answer only while it is scrolled to the bottom (`src/pages/useStickToBottom.ts`). Scrolling up stops that and shows "Jump to latest".
 - The backend saves the question of a failed answer, so after **Retry** the history has the same question twice.
+- Sources are what the LLM was given, not proof that the answer used them. They come with the saved message, so they appear when the stream has ended. Messages from before 2026-12-29 have one string instead of a list, shown as plain text.
+- In test mode, questions with `web`, `summar` or `which documents` show the other kinds of sources.
 - Answers are untrusted (they can quote documents and web pages), so raw HTML in them is not rendered. Do not add `rehype-raw`.
 - Code highlighting is a separate chunk, loaded with the first code block. To add a language, register it in `src/components/HighlightedCode.tsx`.
 - The copy buttons need HTTPS or localhost; on plain HTTP they show "Copy failed".

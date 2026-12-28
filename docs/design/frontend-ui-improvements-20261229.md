@@ -12,7 +12,7 @@ status: in-progress
 | Base commit | `6287d2e` |
 | Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517` |
 
-> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 2、3、4 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
+> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 1–4 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
 
 ## Context
 
@@ -35,13 +35,13 @@ status: in-progress
 
 **現況**
 - `GET /chats/messages` 會回傳 `sources`，但畫面沒有顯示。
-- `sources` 是 [`_format_sources()`](../../app/api/v1/endpoints/chats.py) 組成的一個字串，例如 `Document 1: <chunk 全文>`。檢索到的 chunk 沒有檔名；只有 METADATA 的來源有。
+- `sources` 是 `_format_sources()`（已由 [`chatSources.py`](../../app/services/chatSources.py) 取代） 組成的一個字串，例如 `Document 1: <chunk 全文>`。檢索到的 chunk 沒有檔名；只有 METADATA 的來源有。
 - 字串不能可靠地切開：chunk 內容可以有換行，也可能剛好出現 `Document 2:`。
 - SSE 沒有來源事件，要等回答結束、重新讀歷史才拿得到。
 
 **後端**
-- [ ] `sources` 改存 list，每筆包含 `number`、`document_id`、`filename`、`content`、`url`，沒有的欄位給 `null`。DB 欄位已經是 JSON，預計不用 migration。
-- [ ] 補上檔名。各種來源現在有的資料不同：
+- [x] `sources` 改存 list，每筆包含 `number`、`document_id`、`filename`、`content`、`url`，沒有的欄位給 `null`。DB 欄位已經是 JSON，預計不用 migration。
+- [x] 補上檔名。各種來源現在有的資料不同：
 
   | 來源 | 現在有什麼 |
   |---|---|
@@ -50,15 +50,24 @@ status: in-progress
   | 網頁搜尋 | `source` 是 URL，標題在 `content` 第一行 |
   | METADATA | SQL row 的 `filename` 和 `id` |
 
-- [ ] 查檔名時要限制在使用者自己的 tenant / user / KB。
-- [ ] 更新 `tests/api/test_chat_stream.py`：現有 test 檢查的是字串格式。
+- [x] 查檔名時要限制在使用者自己的 tenant / user / KB。
+- [x] 更新 `tests/api/test_chat_stream.py`：現有 test 檢查的是字串格式。
 
 **前端**
-- [ ] 回答下方顯示來源 chip（檔名或網站），點開看 chunk 內容；網頁來源附連結，只接受 `http` / `https`。
-- [ ] 舊訊息的 `sources` 仍是字串：放在一個可展開的純文字區塊，不要解析。
-- [ ] 更新 `api/types.ts` 和 `dev/mockApi.ts`（mock 現在固定回 `null`）。
+- [x] 回答下方顯示來源 chip（檔名或網站），點開看 chunk 內容；網頁來源附連結，只接受 `http` / `https`。
+- [x] 舊訊息的 `sources` 仍是字串：放在一個可展開的純文字區塊，不要解析。
+- [x] 更新 `api/types.ts` 和 `dev/mockApi.ts`（mock 現在固定回 `null`）。
 
 > 文案用「Sources」，不要寫成「引用」：這些是交給 LLM 的資料，不代表答案真的用到每一筆。
+
+**實作結果**（2026-12-29）
+- 後端在 `app/services/chatSources.py`，不用 migration。讀檔名失敗時，回答照樣儲存，只是 `filename` 為 `null`。
+- MULTI_HOP 的多個 hop 可能找到同一個 chunk，依 `chunk_id` 只留一筆。
+- 前端在 `components/Sources.tsx`：同一份文件的 chunk 合併成一個 chip；超過 6 個時先收合；METADATA 沒有內容，只顯示檔名。
+- 來源在回答結束、重新讀歷史後才出現，SSE 沒有新增事件。
+- 已知限制：LLM 在 `generate` 裡自己呼叫網頁搜尋 tool 的結果，不會列為來源（原本就是這樣）。
+- 後端有 unit test；前端在 test mode 測過四種來源、舊訊息和 `javascript:` 網址。
+- [ ] 接真 backend 測一次。
 
 **完成條件**：檢索、網頁、GLOBAL、METADATA 四種來源都能正確顯示；舊訊息不會壞。
 

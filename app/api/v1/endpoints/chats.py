@@ -11,12 +11,14 @@ from sqlalchemy.exc import IntegrityError
 
 from app.agent.dependencies import build_initial_state, get_compiled_graph
 from app.agent.runtime_config import get_agent_config
+from app.agent.state import Chunk
 from app.core.logging import get_logger
 from app.db.session import get_db, get_db_ctx
 from app.models.asistantMessage import AsistantMessage, RoleEnum
 from app.models.user import User
 from app.routing.branches.common import FINAL_ANSWER_TAG
 from app.schemas.chats import ChatMessageResponse, ChatRequestModel
+from app.services.chatSources import build_sources, fetch_filenames, ids_without_filename
 from app.services.jwtService import getCurrentUser
 from app.services.knowledgeBaseService import get_owned_knowledge_base
 
@@ -48,14 +50,24 @@ SQL_DOCUMENT_NODE = "metadata"
 SAVE_ATTEMPTS = 5
 
 
-def _format_sources(documents: list, sql_documents: list[dict]) -> str:
-    # `documents` are `Chunk`s (app/agent/state.py): the text is `content`, not langchain's `page_content`
-    lines = [f"Document {n}: " + doc.content for n, doc in enumerate(documents, start=1)]
-    lines += [
-        f"Document {n}: {row.get('filename', '')} ({row.get('id', '')})"
-        for n, row in enumerate(sql_documents, start=len(lines) + 1)
-    ]
-    return "\n".join(lines)
+async def _collect_sources(
+    documents: list[Chunk],
+    sql_documents: list[dict],
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    knowledge_base_id: uuid.UUID,
+) -> list[dict]:
+    """Retrieved chunks only carry a document id, so their file names are read here, in a short session."""
+    filenames = {}
+    document_ids = ids_without_filename(documents)
+    if document_ids:
+        try:
+            async with get_db_ctx() as db:
+                filenames = await fetch_filenames(db, document_ids, tenant_id, user_id, knowledge_base_id)
+        except Exception as e:
+            # a source without its file name is better than losing the answer
+            logger.exception("chat.source_filenames_failed", error_type=type(e).__name__)
+    return build_sources(documents, sql_documents, filenames)
 
 
 def _sse(payload: dict) -> str:
@@ -207,11 +219,10 @@ async def chat(
             # internal details stay in the log; the client only learns that the turn failed
             yield _sse({"type": "error", "message": "The assistant failed to answer. Please try again."})
         # stream finished — persist both turns now that we have the full answer
-        formatted_source_str = _format_sources(documents, sql_documents)
-
         turn = [{"tenant_id": tenant_id, "role": RoleEnum.USER, "content": clean_user_question}]
         if full_answer:
             # a failed turn keeps the question but must not store an empty answer
+            sources = await _collect_sources(documents, sql_documents, tenant_id, user_id, knowledge_base_id)
             turn.append(
                 {
                     "tenant_id": tenant_id,
@@ -220,7 +231,7 @@ async def chat(
                     "model": model_used,
                     "prompt_tokens": input_tokens,
                     "completion_tokens": output_tokens,
-                    "sources": formatted_source_str,
+                    "sources": sources,
                 }
             )
         try:
