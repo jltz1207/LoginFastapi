@@ -3,6 +3,7 @@ import type { ChatEvent, ChatMessage, DocumentInfo, KnowledgeBase, User } from '
 // In-memory stand-in for the backend, used in test mode only. A page reload resets the data.
 // - A question containing "error" makes the chat answer fail.
 // - A question containing "markdown" is answered with tables, code blocks and lists.
+// - A question containing "web" goes through the web search steps, which repeat "grade_docs".
 // - An uploaded file whose name contains "fail" ends as FAILED.
 
 const DELAY_MS = 300
@@ -142,12 +143,18 @@ function chat(kbId: string, question: string, signal?: AbortSignal | null): Resp
     await sleep(400)
     yield { type: 'status', node: 'route' }
     await sleep(400)
-    yield { type: 'route', route: 'lookup' }
+    yield { type: 'route', route: 'LOOKUP' }
     yield { type: 'status', node: 'retrieve_docs' }
     await sleep(600)
     if (question.toLowerCase().includes('error')) {
       yield { type: 'error', message: 'Test mode: simulated chat error' }
       return
+    }
+    if (question.toLowerCase().includes('web')) {
+      for (const node of ['grade_docs', 'rewrite_question', 'web_searcher', 'grade_docs']) {
+        yield { type: 'status', node }
+        await sleep(1500)
+      }
     }
     yield { type: 'status', node: 'generate' }
     for (const content of answer.match(/\s*\S+/g) ?? []) {

@@ -12,7 +12,7 @@ status: in-progress
 | Base commit | `6287d2e` |
 | Sessions | `d9042211-6abd-4616-a10a-fe8bade26e75`<br>`9a069412-0d39-4d9b-97f0-b9e5e11c8517` |
 
-> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 3 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
+> 查證日期：2026-12-28。「現況」來自讀 `master@6287d2e` 的程式碼。第 2、3 項已實作並在 test mode 實測，其餘各項還沒實作，也沒實測。
 
 ## Context
 
@@ -75,13 +75,19 @@ flowchart LR
     C --> D["● Writing the answer… 42s"]
 ```
 
-- [ ] 保留這一輪收到的所有 `status` 事件，畫成 timeline：完成的打勾，進行中的顯示動畫。
-- [ ] 進行中的步驟顯示已等待秒數。後端只送「開始」事件，所以時間由前端計算。
-- [ ] 同一個 node 可能重複出現（grade → rewrite → web search → grade），要列成新的一步，不能用 node 名稱當 React key。
-- [ ] 第一個 token 到達後，把 timeline 收合成一行，可再展開。
-- [ ] `route` 改用易懂的文字顯示，不直接顯示代碼。
+- [x] 保留這一輪收到的所有 `status` 事件，畫成 timeline：完成的打勾，進行中的顯示動畫。
+- [x] 進行中的步驟顯示已等待秒數。後端只送「開始」事件，所以時間由前端計算。
+- [x] 同一個 node 可能重複出現（grade → rewrite → web search → grade），要列成新的一步，不能用 node 名稱當 React key。
+- [x] 第一個 token 到達後，把 timeline 收合成一行，可再展開。
+- [x] `route` 改用易懂的文字顯示，不直接顯示代碼。
 
 > 這項只改善等待的感受，沒有縮短 42 秒。慢的原因要另外查。
+
+**實作結果**（2026-12-28）
+- Timeline 在 `components/StepTimeline.tsx`，步驟和文字在 `pages/chatSteps.ts`。
+- 回答完成後，最近一則回答仍保留收合的 timeline；重新整理後消失，因為後端沒有儲存步驟。
+- Test mode 測過：重複步驟、`error`、第一個 token 前後按 Stop。
+- [ ] 接真 backend 測一次。
 
 **完成條件**：等待期間畫面持續有變化；Stop 和 `error` 之後，沒有步驟停在「進行中」。
 

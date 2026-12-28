@@ -49,3 +49,5 @@ export const CopyIcon = icon(
 )
 export const ArrowUpIcon = icon(<path d="M12 19V5M6 11l6-6 6 6" />)
 export const StopIcon = icon(<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />)
+export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />)
+export const ChevronIcon = icon(<path d="m6 9 6 6 6-6" />)

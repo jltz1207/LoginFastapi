@@ -1,27 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { chats } from '../api/endpoints'
 import { streamChat } from '../api/chatStream'
+import type { ChatMessage } from '../api/types'
 import Answer from '../components/Answer'
 import { ArrowUpIcon, StopIcon } from '../components/icons'
+import StepTimeline from '../components/StepTimeline'
 import { ErrorText } from '../components/ui'
-
-// Node names come from STATUS_NODES in app/api/v1/endpoints/chats.py.
-const STATUS_LABELS: Record<string, string> = {
-  resolve: 'Understanding the question…',
-  route: 'Choosing how to answer…',
-  retrieve_docs: 'Searching documents…',
-  grade_docs: 'Checking relevance…',
-  rewrite_question: 'Rewriting the question…',
-  web_searcher: 'Searching the web…',
-  generate: 'Writing the answer…',
-  finalize: 'Writing the answer…',
-  global: 'Reading document summaries…',
-  metadata: 'Looking up document details…',
-  multi_hop: 'Answering step by step…',
-  no_retrieval: 'Answering…',
-  meta: 'Answering…',
-}
+import { endSteps, startStep, type Step } from './chatSteps'
 
 const roundButton =
   'flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-control disabled:text-muted'
@@ -29,9 +15,16 @@ const roundButton =
 interface Turn {
   question: string
   answer: string
-  status: string | null
+  steps: Step[]
   route: string | null
   error: string | null
+}
+
+/** Steps of the last answer, kept to show above its saved message. Lost on reload: the API does not store them. */
+interface AnsweredSteps {
+  messageId: string
+  steps: Step[]
+  route: string | null
 }
 
 function Bubble({ role, children }: { role: 'user' | 'ai'; children: ReactNode }) {
@@ -53,6 +46,7 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
   const [question, setQuestion] = useState('')
   const [turn, setTurn] = useState<Turn | null>(null)
   const [streaming, setStreaming] = useState(false)
+  const [answered, setAnswered] = useState<AnsweredSteps | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const history = useQuery({ queryKey: ['messages', kbId], queryFn: () => chats.history(kbId) })
@@ -69,7 +63,10 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
     if (!q || streaming) return
     setQuestion('')
     setStreaming(true)
-    setTurn({ question: q, answer: '', status: null, route: null, error: null })
+    // Kept outside React state too, because the saved answer needs them once the stream has ended.
+    let steps: Step[] = []
+    let route: string | null = null
+    setTurn({ question: q, answer: '', steps, route, error: null })
     const controller = new AbortController()
     abortRef.current = controller
     const update = (patch: (t: Turn) => Partial<Turn>) => setTurn((t) => (t ? { ...t, ...patch(t) } : t))
@@ -80,10 +77,12 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
         (event) => {
           switch (event.type) {
             case 'status':
-              update(() => ({ status: STATUS_LABELS[event.node] ?? 'Working…' }))
+              steps = startStep(steps, event.node)
+              update(() => ({ steps }))
               break
             case 'route':
-              update(() => ({ route: event.route }))
+              route = event.route
+              update(() => ({ route }))
               break
             case 'token':
               update((t) => ({ answer: t.answer + event.content }))
@@ -93,7 +92,6 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
               update(() => ({ error: event.message }))
               break
             case 'done':
-              update(() => ({ status: null }))
               break
           }
         },
@@ -102,16 +100,22 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
     } catch (e) {
       failed = true
       if (!controller.signal.aborted) {
-        update(() => ({ error: e instanceof Error ? e.message : String(e), status: null }))
+        update(() => ({ error: e instanceof Error ? e.message : String(e) }))
       }
     } finally {
+      steps = endSteps(steps, failed ? 'stopped' : 'done')
+      update(() => ({ steps }))
       setStreaming(false)
       abortRef.current = null
     }
     // The backend has saved the turn; show it from history. Keep a failed turn on screen.
     await queryClient.invalidateQueries({ queryKey: ['messages', kbId] })
     await queryClient.invalidateQueries({ queryKey: ['knowledgeBases'] })
-    if (!failed) setTurn(null)
+    if (!failed) {
+      const saved = queryClient.getQueryData<ChatMessage[]>(['messages', kbId])?.at(-1)
+      if (saved?.role === 'AI') setAnswered({ messageId: saved.id, steps, route })
+      setTurn(null)
+    }
   }
 
   const submit = (e: FormEvent) => {
@@ -140,25 +144,18 @@ export default function ChatPanel({ kbId }: { kbId: string }) {
             m.role === 'USER' ? (
               <Bubble key={m.id} role="user">{m.content}</Bubble>
             ) : (
-              <Bubble key={m.id} role="ai"><Answer content={m.content} /></Bubble>
+              <Fragment key={m.id}>
+                {answered?.messageId === m.id && <StepTimeline steps={answered.steps} route={answered.route} answering />}
+                <Bubble role="ai"><Answer content={m.content} /></Bubble>
+              </Fragment>
             )
           ))}
           {turn && (
             <>
               <Bubble role="user">{turn.question}</Bubble>
-              {(turn.answer || turn.status || streaming) && (
-                <Bubble role="ai">
-                  {turn.answer ? (
-                    <Answer content={turn.answer} streaming={streaming} />
-                  ) : (
-                    <span className="text-muted">{turn.status ?? 'Thinking…'}</span>
-                  )}
-                </Bubble>
-              )}
-              {streaming && turn.answer && turn.status && (
-                <p className="text-xs text-muted">{turn.status}</p>
-              )}
-              {turn.route && <p className="text-xs text-muted">Route: {turn.route}</p>}
+              <StepTimeline steps={turn.steps} route={turn.route} answering={turn.answer !== ''} />
+              {streaming && turn.steps.length === 0 && <p className="px-1 text-sm text-muted">Thinking…</p>}
+              {turn.answer && <Bubble role="ai"><Answer content={turn.answer} streaming={streaming} /></Bubble>}
               <ErrorText error={turn.error} />
             </>
           )}
