@@ -72,6 +72,8 @@ npm run lint
 - After an upload, each `PENDING` / `PROCESSING` document polls `GET /knowledgeBases/documents/{id}` every 2 seconds until it is `INDEXED` or `FAILED`.
 - A document cannot be deleted while it is `PROCESSING` (the API returns 409), so its Delete button is disabled.
 - Chat: `status` events build a timeline of steps (timed in the browser, not saved, so it is gone after a reload), `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.
+- The chat follows the answer only while it is scrolled to the bottom (`src/pages/useStickToBottom.ts`). Scrolling up stops that and shows "Jump to latest".
+- The backend saves the question of a failed answer, so after **Retry** the history has the same question twice.
 - Answers are untrusted (they can quote documents and web pages), so raw HTML in them is not rendered. Do not add `rehype-raw`.
 - Code highlighting is a separate chunk, loaded with the first code block. To add a language, register it in `src/components/HighlightedCode.tsx`.
 - The copy buttons need HTTPS or localhost; on plain HTTP they show "Copy failed".

@@ -147,7 +147,10 @@ function chat(kbId: string, question: string, signal?: AbortSignal | null): Resp
     yield { type: 'status', node: 'retrieve_docs' }
     await sleep(600)
     if (question.toLowerCase().includes('error')) {
+      // Like the backend: the question of a failed turn is saved, without an answer.
+      messages.push(newMessage(kbId, 'USER', question))
       yield { type: 'error', message: 'Test mode: simulated chat error' }
+      yield { type: 'done' }
       return
     }
     if (question.toLowerCase().includes('web')) {
