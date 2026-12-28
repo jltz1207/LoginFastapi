@@ -1,0 +1,72 @@
+# AsistAI frontend
+
+Single-page app for AsistAI: log in, manage knowledge bases, upload documents and chat with a knowledge base. The answer streams in over SSE.
+
+- React + Vite + TypeScript, TanStack Query, React Router, Tailwind CSS
+- No SSR. `npm run build` writes static files to `dist/`, which production serves from S3 + CloudFront.
+- The browser only calls `/api/...` on its own origin, so no CORS is needed:
+  - In development, Vite proxies `/api` to the API.
+  - In production, CloudFront routes `/api/*` to the API. See [the plan](../docs/design/frontend-and-aws-deployment-20261220.md).
+
+## Requirements
+
+- Node.js 20.19+ or 22.12+ (tested with 26.15.1)
+- The backend running on http://localhost:80, e.g. the dev Docker Compose stack (`docker compose up` in the repo root)
+
+## Run
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:5173 (or http://localhost:5173). The dev server listens on IPv4 loopback only: on this machine connections to `[::1]` failed, which is what Vite uses by default for `localhost`.
+
+- Register creates an account in the `default` tenant.
+- To proxy to an API on another address, set `VITE_API_TARGET`. For example, for the API started with `uv run uvicorn app.main:app --reload`:
+
+  ```powershell
+  $env:VITE_API_TARGET = "http://127.0.0.1:8000"; npm run dev
+  ```
+
+## Test mode (no backend)
+
+`npm run dev` shows a **Test mode** button in the bottom-right corner. It logs in as a fake user and answers every API call from `src/dev/mockApi.ts`, including uploads and the streamed chat answer. Click **Exit test mode** to go back to the real backend and your previous login.
+
+- The data is in memory: a page reload resets it.
+- After logging out in test mode, any email and password work.
+- A question containing `error` simulates a failed answer; an uploaded file whose name contains `fail` ends as `FAILED`.
+- The button and the mock are not part of `npm run build`.
+
+## Build and lint
+
+```powershell
+npm run build
+```
+
+```powershell
+npm run lint
+```
+
+`npm run preview` serves the built `dist/` on http://localhost:4173, with the same `/api` proxy.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/api/types.ts` | Request and response types, written by hand to mirror `app/schemas/*.py`. Update them when the backend changes. |
+| `src/api/client.ts` | `fetch` wrapper: adds the Bearer token and turns errors into `ApiError` |
+| `src/api/endpoints.ts` | One function per API call, plus the upload limits (`pdf`, `md`, 10 MB) copied from the backend |
+| `src/api/chatStream.ts` | Reads the SSE answer of `POST /chats/chat` with `fetch` + `ReadableStream` (`EventSource` only does GET) |
+| `src/auth/session.ts` | Token and user in `localStorage` |
+| `src/dev/` | Test mode: the button and the in-memory mock API (development only) |
+| `src/pages/` | Login, Register, knowledge base list, one knowledge base (documents + chat), account |
+
+## Behaviour worth knowing
+
+- **401** on any authenticated request clears the session and goes back to login. **403** (e.g. wrong current password) only shows the error.
+- Changing the password bumps `token_version` on the server, so the old token stops working. The app logs out right after the change.
+- After an upload, each `PENDING` / `PROCESSING` document polls `GET /knowledgeBases/documents/{id}` every 2 seconds until it is `INDEXED` or `FAILED`.
+- A document cannot be deleted while it is `PROCESSING` (the API returns 409), so its Delete button is disabled.
+- Chat: `status` events show progress, `token` events build the answer (rendered as Markdown), `error` shows a message, and `done` ends the turn. The history is then read again from the API.

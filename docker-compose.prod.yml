@@ -1,0 +1,70 @@
+# Production-style stack: the code baked into the image, no bind mount, no --reload.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# ENV_FILE picks the settings file (default .env.prod), API_PORT the host port (default 80).
+# Try it next to the dev stack, with its own empty database:
+#   $env:ENV_FILE = ".env.docker"; $env:API_PORT = "8080"
+#   docker compose -f docker-compose.prod.yml --profile local-db up -d --build
+#
+# The project name keeps its containers and volumes apart from the dev stack in docker-compose.yml.
+name: asistai-prod
+
+services:
+  loginapi:
+    build: .
+    image: ${API_IMAGE:-asistai-api:latest}
+    ports:
+      - "${API_PORT:-80}:8000"
+    env_file:
+      - ${ENV_FILE:-.env.prod}
+    volumes:
+      - loginapi-chroma:/app/chroma_data
+      - loginapi-storages:/app/storages
+      - loginapi-flashrank:/home/app/.cache/flashrank
+    networks:
+      - loginapi-network
+    depends_on:
+      loginapi-postgres:
+        condition: service_healthy
+        # With an external database (RDS), loginapi-postgres is not started; see its profile.
+        required: false
+    restart: unless-stopped
+    # One process only: Chroma's PersistentClient and the in-process ingestion worker
+    # cannot be shared between processes, so no --workers.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/healthcheck', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # First start downloads the reranker model and runs migrations.
+      start_period: 120s
+
+  # Started only with `--profile local-db`. Leave it off when DATABASE_URL points at RDS.
+  loginapi-postgres:
+    image: postgres:16-alpine
+    profiles: ["local-db"]
+    env_file:
+      - ${ENV_FILE:-.env.prod}
+    restart: unless-stopped
+    # No ports: only the API container reaches it, at loginapi-postgres:5432.
+    volumes:
+      - loginapi-pgdata:/var/lib/postgresql/data
+    networks:
+      - loginapi-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  loginapi-chroma:
+  loginapi-storages:
+  loginapi-flashrank:
+  loginapi-pgdata:
+
+networks:
+  loginapi-network:

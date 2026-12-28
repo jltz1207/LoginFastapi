@@ -9,6 +9,8 @@ A FastAPI backend for a knowledge-base assistant. Users upload documents (PDF, M
 
 For architecture details, see [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).
 
+The web frontend (React + Vite) is in [`frontend/`](frontend/README.md). It talks to this API through `/api` on the same origin; see its README to run it.
+
 ## Requirements
 
 - Python 3.12 (see `.python-version`)
