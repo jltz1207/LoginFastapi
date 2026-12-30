@@ -46,11 +46,10 @@ flowchart TD
 - `agent/`：LOOKUP 的回答、評分、改寫節點。只有 LOOKUP graph 會綁 tools（[lookup_rag.py:28](../../../app/agent/graphs/lookup_rag.py:28)）。
 - `routing/`：改寫追問、LLM router，以及 GLOBAL、METADATA、MULTI_HOP、NO_RETRIEVAL。
 - `ingestion/`：產生文件摘要。
-- 繞過入口：舊的 `/knowledgeBases/query` 直接建立 `ChatGoogleGenerativeAI`，沒有備援（[pipelines.py:21](../../../app/rag/pipelines.py:21)）。
 
 ## 要換掉或改設定時
 
-- **換模型或 provider**：改 `LLM_*` 後重啟。舊的查詢 API 不受影響，因為模型寫死在 code 裡。
+- **換模型或 provider**：改 `LLM_*` 後重啟。
 - **新增 provider**：在 `create_model()` 加一個分支（[factory.py:78](../../../app/llm/factory.py:78)）。模型要支援 `bind_tools()` 和 `with_structured_output()`，LOOKUP 和 router 會用到。
 - **fallback 1 不能省略**：code 一定會建立它；大部分 provider 沒有 key 就無法建立，連主模型也會一起失敗。
 

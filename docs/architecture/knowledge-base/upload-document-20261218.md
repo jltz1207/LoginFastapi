@@ -21,5 +21,5 @@ flowchart TD
 ```
 
 - 圖中的路徑是實際執行 `_build_storage_key("t1","u1","kb1","../../etc/report.pdf")` 的結果：前面的 `../../etc/` 被去掉，前綴 8 碼每次隨機。
-- 先存檔再寫 DB；DB 失敗就刪檔，避免留下沒人指向的檔案（[knowledgeBases.py:111](../../../app/api/v1/endpoints/knowledgeBases.py:111)）。
+- 先存檔再寫 DB；DB 失敗就刪檔，避免留下沒人指向的檔案（[knowledgeBases.py:110](../../../app/api/v1/endpoints/knowledgeBases.py:110)）。
 - `fileStorage.py` 自己的 `ALLOWED_EXTENSIONS`（含 docx）和 50 MB 上限都沒有被使用；實際規則以 endpoint 為準。

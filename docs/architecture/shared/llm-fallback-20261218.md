@@ -19,4 +19,3 @@ flowchart TD
 - 模型和逾時是 `config.py` 的預設值，可用環境變數覆蓋。
 - **Bug**：fallback 2 讀的是 `FALLBACK_LLM_*` 而不是 `FALLBACK_LLM_*_2`，所以 `_2` 的設定無效（[factory.py:54](../../../app/llm/factory.py:54)）。
 - 模型依「綁了哪些 tools」cache 在 process 裡，改設定要重啟。
-- 例外：舊的 `/knowledgeBases/query` 不經過這裡，見 [舊的查詢 API：`POST /knowledgeBases/query`](../chat/legacy-query-20261218.md)。

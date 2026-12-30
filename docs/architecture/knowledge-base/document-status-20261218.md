@@ -20,6 +20,6 @@ sequenceDiagram
     API-->>FE: INDEXED，chunk_count、has_summary
 ```
 
-- 查詢條件包含 `tenant_id`、`user_id`、未刪除；別人的文件回 404（[knowledgeBases.py:117](../../../app/api/v1/endpoints/knowledgeBases.py:117)）。
+- 查詢條件包含 `tenant_id`、`user_id`、未刪除；別人的文件回 404（[knowledgeBases.py:116](../../../app/api/v1/endpoints/knowledgeBases.py:116)）。
 - `INDEXED` 但 `error_message` 是 `summary failed: ...`，代表可搜尋但沒有摘要。
 - 列出某個 KB 所有文件的 API 目前沒有。

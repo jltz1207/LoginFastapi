@@ -13,10 +13,9 @@ from app.models import User
 from app.models.asistantKnowledgeBase import AsistantKnowledgeBase
 from app.models.document import Document, IngestionStatus
 from app.rag.loaders.base_loader import base_loader
-from app.rag.pipelines import create_pipeline
 from app.schemas import  DocumentUploadResponse
 from app.schemas.documents import DocumentResponse
-from app.schemas.knowledgeBases import KnowledgeBaseCreateRequest, KnowledgeBaseCreateResponse, QueryAsistantRequest, QueryAsistantResponse
+from app.schemas.knowledgeBases import KnowledgeBaseCreateRequest, KnowledgeBaseCreateResponse
 from app.services import jwtService, getCurrentUser
 from app.services import deletionService
 from app.services.knowledgeBaseService import get_owned_knowledge_base
@@ -176,24 +175,3 @@ async def deleteKnowledgeBase(knowledge_base_id: UUID, db: AsyncSession = Depend
   # Removes its documents, chunks, files and chat history too.
   await deletionService.delete_knowledge_base(db, knowledge_base_id, current_user)
   return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/query", response_model=QueryAsistantResponse)
-async def query(model: QueryAsistantRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
-
-    await get_owned_knowledge_base(db, model.knoweldge_base_id, current_user)
-    pipeline_runnable = create_pipeline(
-        tenant_id=str(current_user.tenant_id),
-        user_id=str(current_user.id),
-        knowledge_base_id=str(model.knoweldge_base_id),
-    )
-    input_state = {
-        "question": model.question,
-        "chat_history": []
-    }
-    output_state = pipeline_runnable.invoke(input_state)
-    return QueryAsistantResponse(answer=output_state.answer, source=output_state.source)
-  
-
-
-

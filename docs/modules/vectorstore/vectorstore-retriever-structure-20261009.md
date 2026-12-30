@@ -170,7 +170,7 @@ classDiagram
 - **cache 的 key 就是實際 collection 名稱**（Phase 3 起）：由 `_collection_name()` 依 `vector_partition_strategy` 與 `EMBEDDING_VERSION` 算出，一個實體 `Collection` 只對應一個 `Chroma` handle。
 - 外部有兩個進入點：
   - 走 `StoreIndexer` 的方法：ingestion（`add_documents`）、BM25 loader（`get_all_documents_in_kb`）。
-  - dense 檢索：`get_dense_retriever()`，由 `HybridRetriever`、`BasicRetriever`、`pipelines.py` 直接呼叫（`hybrid_retriever.py:28`、`basic_retriever.py:11`）。
+  - dense 檢索：`get_dense_retriever()`，由 `HybridRetriever`、`BasicRetriever` 直接呼叫（`hybrid_retriever.py:28`、`basic_retriever.py:11`）。
 
 ### 這個結構的優缺點
 
@@ -289,7 +289,7 @@ def get_retriever(self, tenant_id, user_id, knowledge_base_id, top_k: int = 8) -
 
 ### dense 檢索入口：`StoreIndexer.get_dense_retriever()`
 
-原本在 `common.py` 的 `get_collection_retriever()` 已搬進 `StoreIndexer`（計劃 Phase 1），`common.py` 只剩 `format_doc_to_string()` 給 legacy LCEL path 用。
+原本在 `common.py` 的 `get_collection_retriever()` 已搬進 `StoreIndexer`（計劃 Phase 1）；`common.py` 已隨 legacy LCEL path 刪除（2026-12-30）。
 dense 檢索現在由 `StoreIndexer.get_dense_retriever()`（`app/vectorstore/StoreIndexer.py:37-53`）提供，**租戶邊界在 `scope_filter()` 一處 enforce**：
 
 ```python
@@ -386,16 +386,15 @@ RunnableParallel(query=RunnablePassthrough(), documents=retriever) | RunnableLam
 
 ---
 
-## 三條消費路徑
+## 兩條消費路徑
 
 ```mermaid
 flowchart LR
     A["Agent path<br/>retrieval.py"] --> H["HybridRetriever<br/>BM25 + dense"] --> RR["FlashrankReranker"]
     M["Multi-hop branch<br/>multi_hop.py"] --> B["BasicRetriever<br/>dense only"]
-    L["Legacy LCEL<br/>pipelines.py"] --> G["StoreIndexer.get_dense_retriever()<br/>dense only"]
     H --> G2["StoreIndexer.get_dense_retriever()"]
     B --> G2
-    G & G2 --> C[("Chroma<br/>三層 filter")]
+    G2 --> C[("Chroma<br/>三層 filter")]
 ```
 
 ### Agent path（主線）
@@ -417,11 +416,6 @@ checkpointer 依 `thread_id` 存 state，不重設的話會跨輪累積、幾個
 
 `app/routing/branches/multi_hop.py:124-135`。每一跳用 `BasicRetriever`（純 dense、`top_k=4`），沒有 BM25、沒有 rerank；
 轉 `Chunk` 時只帶 `chunk_id` / `content`，**不帶 metadata**。
-
-### Legacy LCEL path
-
-`app/rag/pipelines.py:19-32`，給 `POST /api/v1/knowledgeBases/query` 用。
-直接叫 `get_vector_store_indexer().get_dense_retriever()`，沒有 hybrid、沒有 rerank、model 寫死 `gemini-3.5-flash`。
 
 ---
 
@@ -494,4 +488,4 @@ flowchart LR
 4. ~~**任何寫入 / 刪除 chunk 的新路徑都必須記得呼叫 `invalidate()`。**~~ **已修正（2026-10-09）。** 改由 `StoreIndexer` 寫入後自動通知；新路徑只要經過 `StoreIndexer` 就會失效。
 5. ~~**`Collection_manager.cache` 沒有上限**~~ **已修正（2026-10-09，計劃 Phase 3）。**
 6. ~~**`StoreIndexer.retrieve()` 是死碼**~~ **已刪除（2026-10-09，計劃 Phase 7）。**
-7. **Legacy path 的 `__main__` 跑不起來**：`create_pipeline()` 沒帶必要參數（`pipelines.py:43`）。
+7. ~~**Legacy path 的 `__main__` 跑不起來**~~ **已刪除（2026-12-30）。** `/knowledgeBases/query` 和 `pipelines.py` 一併移除。

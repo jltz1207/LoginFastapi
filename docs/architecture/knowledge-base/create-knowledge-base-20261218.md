@@ -14,6 +14,6 @@ flowchart TD
     In -->|"title 為 null"| E500b["500：None 沒有 strip()"]
 ```
 
-- `tenant_id`、`user_id` 一律取自 token，不讓 client 指定（[knowledgeBases.py:28](../../../app/api/v1/endpoints/knowledgeBases.py:28)）。
+- `tenant_id`、`user_id` 一律取自 token，不讓 client 指定（[knowledgeBases.py:27](../../../app/api/v1/endpoints/knowledgeBases.py:27)）。
 - 名稱重複回 500，一般應是 409 或 400；檢查時用去掉空白的 title，寫入時卻用原始 title。
 - 目前沒有刪除或改名 KB 的 API。

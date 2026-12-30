@@ -23,11 +23,3 @@ class KnowledgeBaseCreateResponse(BaseModel):
     deleted_at: Optional[datetime]
     class Config:
         from_attributes = True  # Allows conversion from SQLAlchemy models
-    
-class QueryAsistantRequest(BaseModel):
-    question: str
-    knoweldge_base_id: UUID
-class QueryAsistantResponse(BaseModel):
-    question: str
-    knoweldge_base_id: UUID
-    message_id: UUID

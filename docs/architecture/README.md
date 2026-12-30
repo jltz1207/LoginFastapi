@@ -29,7 +29,6 @@
 - [發問：POST /chats/chat 與 SSE](chat/chat-request-20261218.md)
 - [改寫追問：resolve 節點](chat/resolve-question-20261218.md)
 - [決定 Route：cascade 與 fallback chain](chat/route-decision-20261218.md)
-- [舊的查詢 API：POST /knowledgeBases/query](chat/legacy-query-20261218.md)
 
 ## branches/：各 Route 怎麼回答
 

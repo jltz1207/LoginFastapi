@@ -40,7 +40,7 @@ flowchart LR
 ## 誰在用
 
 - 寫入：[處理一份文件](../ingestion/process-document-20261218.md)。
-- 查詢：[Hybrid 檢索](../shared/hybrid-retrieval-20261218.md)、[舊的查詢 API](../chat/legacy-query-20261218.md)（只用 dense）。
+- 查詢：[Hybrid 檢索](../shared/hybrid-retrieval-20261218.md)。
 - 刪除：`deletionService.py` 刪除單一文件或整個 knowledge base 的 chunk（[deletionService.py:94](../../../app/services/deletionService.py:94)）。
 - 繞過入口：`scripts/` 的搬移工具直接開 Chroma，見 [搬移 Chroma collection](../ops/migrate-collections-20261218.md)。
 
