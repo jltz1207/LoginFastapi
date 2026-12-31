@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: finished
 ---
 
 # 修復 codebase review 發現的問題
@@ -12,7 +12,134 @@ status: backlog
 | Base commit | `fe13f99` |
 | Sessions | `707e30bd-b25a-4c28-aafe-31d10e59820e` |
 
-> 查證日期：2026-12-17。問題 ID（H1、M3…）的說明與證據在 `artifacts/codebase-review.md`（尚未 commit）。
+> 查證日期：2026-12-17；執行結果更新於 2026-12-31。問題 ID（H1、M3…）的說明與證據在 `artifacts/codebase-review.md`（`artifacts/` 已被 git ignore，只存在本機）。
+
+## 執行結果（2026-12-31）
+
+B1–B5 都已 merge 進本機 `master`。Merge B2 後的完整測試：561 passed、23 skipped（需要 PostgreSQL）。
+
+| | 實際 branch | 完成的問題 | Merge commit |
+|---|---|---|---|
+| B1 | `claude/fix-auth-accounts-740fd3` | H1、H3、M5（含 `token_version`）、L2、L5 與 M10 的 users 部分 | `fed1f0c` |
+| B2 | `claude/fix-broken-endpoints-543c91` | H2、M1、M2、M8、L3、L5 與 M10 的 knowledge base、healthcheck 部分 | `ac74736` |
+| B3 | `claude/harden-runtime-fed2f7` | M3、M9、M10 的其餘部分、L1 | `8419855` |
+| B4 | `claude/add-ci-f3837c` | M11 | `bcea1b8` |
+| B5 | `claude/chat-scaling-f0cbce` | M6、M7、L4 | `d37b5f3` |
+
+**和原計劃不同的地方**
+
+- 五個 branch 同時進行，沒有照 B3 → B4 → B5 的順序。
+- `token_version`（原 M5b）改在 B1 做，L3 改在 B2 做。
+- B2 最後才 merge。在那之前，H2（`f7607f3`）、M2（`fc3950a`）、M1（`afa67d6`）已在 `master` 另外修好。
+- `/users/email` 遇到已使用的 email 時，由 500 改成 409（`d8fa158`），原計劃沒有列出。
+- L6：`README.md` 已在 `14a64cc` 重寫。
+- `.env.prod` 已在 `3434b45` 取消 git 追蹤。
+
+**仍待處理**
+
+- [ ] M4：租戶註冊政策（邀請制、email 驗證），需要另開 plan。
+- [ ] 確認 `.env.prod` 曾 commit 的 key 是否為真實值，是的話要 rotate；取消追蹤不會清掉 git 歷史。
+- [ ] 確認 CI 在 GitHub 上通過，包括本機跳過的 23 個 PostgreSQL 測試。
+- [ ] B5 的量測（20 個同時 chat 的等待時間、長 thread 的 prompt token 數）沒有找到紀錄。
+
+## 問題與修正說明
+
+H / M / L 代表嚴重程度高 / 中 / 低。「問題」描述的是修正前的行為。
+
+### B1：登入與帳號安全
+
+**H1：舊 token 可以接管別人的帳號（最嚴重）**
+
+- **問題**：JWT 只用 email 辨認使用者，但 email 可以更改，也可以被別人重新註冊。例如 A 用 `victim@x.com` 註冊並取得 token，再改掉 email；之後真正的 victim 用這個 email 註冊，A 的舊 token 就變成 victim 的身分，連密碼都能改。
+- **修正**：JWT 改用不會變的 `user.id`（`sub`）。所有舊 token 因此失效，使用者要重新登入。
+
+**H3：改帳號資料時回 500，但其實已經寫入**
+
+- **問題**：`commit()` 後 SQLAlchemy 物件會過期，產生 response 時再讀取就出現 `MissingGreenlet`。使用者以為改密碼失敗，其實舊密碼已經不能用。
+- **修正**：`async_sessionmaker` 設定 `expire_on_commit=False`，commit 後仍可讀取物件。
+
+**M5：帳號控制不足**
+
+| 問題 | 修正 |
+|---|---|
+| 停用的帳號仍可登入 | 登入和每次 request 都檢查 `is_active` 和 `deleted_at` |
+| 改密碼、改 email 不需舊密碼 | 必須提供 `current_password`，錯誤時回 403 |
+| 改密碼後舊 token 仍有效 | 新增 `users.token_version`，改密碼時加 1，舊 token 全部失效 |
+
+**L2：可以試出帳號是否存在**
+
+- **問題**：帳號不存在回 404，密碼錯誤回 500。
+- **修正**：兩者都回相同的 401。帳號不存在時也會做一次密碼 hash 比對，避免從回應時間看出差別。
+
+**L5（帳號部分）**
+
+- **問題**：缺少必填欄位時回 500；`/update` 沒有給 `first_name` 也會回 500。
+- **修正**：缺少必填欄位回 422；`/update` 沒有提供的欄位保持不變。
+
+### B2：壞掉的 endpoint
+
+| ID | 問題 | 修正 |
+|---|---|---|
+| H2 | `.md` 上傳後全部變成 `FAILED`，因為 loader 需要的 `unstructured` 沒有安裝 | 直接以 UTF-8 解碼，不需要該套件 |
+| M1 | `/knowledgeBases/query` 每次都失敗，因為回傳欄位和 response model 不符 | 移除 endpoint；提問用 `/chats/chat` |
+| M2 | `/healthcheck` 一定回 500，因為漏了 `await` | 補上 `await`，不再回傳伺服器 IP 和 exception 內容 |
+| M8 | Web search 失敗時，整次回答中斷 | 記錄 warning，用原有文件繼續回答 |
+| L3 | 先把整個檔案讀進記憶體，才檢查 10 MB 上限 | 先看檔案大小，最多只讀 10 MB + 1 byte |
+| L5 | Knowledge base 標題重複或空白時回 500 | 重複回 409，空白回 422 |
+
+### B3：執行環境與資料外洩
+
+**M3：敏感資料寫進 log**
+
+- **問題**：`echo=True` 寫死在程式裡，密碼 hash、對話和文件內容都會出現在 log。
+- **修正**：新增 `SQL_ECHO`，預設關閉；`hide_parameters=True` 讓參數值在打開時也不會出現。
+
+**M9：Docker image 可能包含 secrets**
+
+- **問題**：沒有 `.dockerignore`，`COPY . .` 會把 `.env.prod` 和 `.git` 放進 image，而且程式以 root 執行。
+- **修正**：加入 `.dockerignore`，改用權限受限的 `app` 使用者執行。
+
+**M10：錯誤訊息洩漏內部資訊**（B1、B2 也各修了一部分）
+
+- **問題**：Exception 內容直接回給 client，可能包含 SQL 或主機名稱。
+- **修正**：未處理的錯誤由 `UnhandledErrorMiddleware` 回固定訊息和 `request_id`，細節只寫進 log。
+
+**L1：第二個 fallback LLM 沒有作用**
+
+- **問題**：程式沒有讀取 `FALLBACK_LLM_*_2`，第二個 fallback 只是第一個的複本。
+- **修正**：使用自己的設定；沒有設定 key 時略過（Ollama 除外）。
+
+### B4：自動測試
+
+**M11：沒有 CI**
+
+- **問題**：沒有自動測試，而且原有測試用假的 DB session，抓不到 H1、H3、M2。
+- **修正**：push 到 `master` 或開 PR 時，GitHub Actions 會執行：
+  - 全部 unit test。
+  - 在真實 PostgreSQL 上跑 migration 和 integration test，並檢查只有一個 Alembic head。
+  - 套件漏洞掃描（`pip-audit`）和 git 歷史的 secrets 掃描（`gitleaks`），只回報，不會擋 merge。
+
+### B5：對話的擴展性
+
+**M6：Chat 長時間占用 DB connection**
+
+- **問題**：每個 chat 在整段串流期間都占用一條 connection，而 pool 上限是 15 條，約第 16 個同時進行的 chat 就要等待。
+- **根本原因**：`Depends(get_db)` 讓 session 一直開到 response 送完，但真正占住 connection 的是沒有結束的 transaction。第一個 query（`getCurrentUser`）借出 connection 並自動開始 transaction，要到 `commit()`、`rollback()` 或 `close()` 才會歸還。
+- **修正**：保留 `Depends(get_db)`，在串流開始前 `await db.commit()` 結束 transaction 並歸還 connection；儲存訊息時由 `_save_turn()` 另開一個短 session。
+
+**M7：對話越長，費用越高**
+
+- **問題**：LOOKUP 每次都把整段歷史送給 LLM。歷史太長時，還會用完單次提問的 token 上限，令 web search 一直被跳過。
+- **修正**：最多送之前 6 則訊息（`app/agent/history.py`），計算 token 上限時不算舊對話。
+
+**L4：訊息編號可能重複**
+
+- **問題**：編號是「目前最大值 + 1」，兩個問題同時送出時可能拿到相同編號。
+- **修正**：資料庫加上 unique constraint，衝突時重新編號，最多嘗試 5 次。
+
+> M6、M7 的問題是依程式碼推論，沒有找到修正前後的負載量測紀錄，實際改善幅度未知。
+
+> 以下是 2026-12-17 的原計劃，只更新了完成條件；branch 名稱和分工以上面為準。
 
 ## 結論
 
@@ -76,10 +203,10 @@ L6（README 過期）可以直接在 `master` 改，不需要 branch。
 
 **完成條件**
 
-- [ ] 帳號 A 改掉 email、B 用該 email 註冊後，A 的舊 token 只能代表 A。
-- [ ] `/users/update`、`/users/email`、`/users/password` 成功時回 200。
-- [ ] `is_active=False` 的使用者不能登入，既有 token 也失效。
-- [ ] 全部測試通過（baseline：373 passed）。
+- [x] 帳號 A 改掉 email、B 用該 email 註冊後，A 的舊 token 只能代表 A。
+- [x] `/users/update`、`/users/email`、`/users/password` 成功時回 200。
+- [x] `is_active=False` 的使用者不能登入，既有 token 也失效。
+- [x] 全部測試通過（baseline：373 passed；B1 單獨為 409 passed）。
 
 **尚未解決**：改密碼後，舊 token 在到期前仍有效，由 B3 的 `token_version` 處理。
 
@@ -95,9 +222,9 @@ L6（README 過期）可以直接在 `master` 改，不需要 branch。
 
 **完成條件**
 
-- [ ] 真正的 loader 能讀取含中文的 `.md`，ingestion 測試得到 `INDEXED`。
-- [ ] `/healthcheck` 有 version row 時回 200。
-- [ ] Tavily 失敗時，chat 仍會產生答案。
+- [x] 真正的 loader 能讀取含中文的 `.md`，ingestion 測試得到 `INDEXED`。
+- [x] `/healthcheck` 有 version row 時回 200。
+- [x] Tavily 失敗時，chat 仍會產生答案。
 
 **注意**
 
@@ -117,9 +244,9 @@ L6（README 過期）可以直接在 `master` 改，不需要 branch。
 
 **完成條件**
 
-- [ ] Log 中找不到 SQL 參數。
-- [ ] Image 內沒有 `.env*` 和 `.git`，container 能啟動。
-- [ ] 改密碼後舊 token 回 401。
+- [x] Log 中找不到 SQL 參數。
+- [ ] Image 內沒有 `.env*` 和 `.git`，container 能啟動。（`.dockerignore` 已排除兩者，container 也改用 non-root；沒有找到實際檢查 image 內容的紀錄）
+- [x] 改密碼後舊 token 回 401。
 
 Migration 依照專案慣例：先給你看 SQL，確認後才在 dev DB 執行。
 
