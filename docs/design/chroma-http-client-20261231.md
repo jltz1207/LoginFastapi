@@ -123,11 +123,22 @@ flowchart TD
 
 ### 步驟 5：Compose
 
-檔案：`docker-compose.yml`、`docker-compose.prod.yml`
+檔案：`Dockerfile`、`docker-compose.yml`、`docker-compose.prod.yml`
 
-- 新增 `chroma` service，**沿用 API 的 image**，只換指令：
-  - `chroma run --path /app/chroma_data --host 0.0.0.0 --port 8000`
+```mermaid
+flowchart LR
+    D["deps<br>Python + uv sync 安裝的套件"] --> C["chroma<br>chroma run，沒有 API 的 code"]
+    D --> A["api（最後一個 stage，預設）<br>COPY . . + uvicorn"]
+    E1["改 app/main.py"] -.->|"只重新 build"| A
+    E2["改 uv.lock"] -.->|"兩個都重新 build"| D
+```
+
+- 新增 `chroma` service，image 從**同一個 `Dockerfile` 的 `chroma` stage** build 出來：
+  - 指令寫在 stage 的 `CMD`：`chroma run --path /app/chroma_data --host 0.0.0.0 --port 8000`
   - chromadb 版本一定和 client 相同，container user（uid 10001）也相同，volume 權限不用改。
+  - 不直接沿用 API 的 image：那樣每次改 code 再 `up --build`，image 就會改變，Chroma 會跟著重啟，重啟期間搜尋會失敗。
+  - 套件的 layer 由兩個 image 共用，不會安裝兩次。
+  - Prod 用 `CHROMA_IMAGE` 指定 image。`API_IMAGE` 指向 registry 時，兩個 image 要**一起 build、一起 push**：`docker build --target chroma ...`。
   - 另一個選擇是官方 image `chromadb/chroma:1.5.9`（tag 存在），但資料路徑、volume 權限要另外處理，版本也要手動同步。
 - Healthcheck：用 Python 的 `urllib` 呼叫 `/api/v2/heartbeat`，寫法和現有的 API healthcheck 相同。
 - `loginapi`：
@@ -202,4 +213,6 @@ Phase 1 完成後**還不能**直接加 `--workers`：
 - [x] 步驟 5：Compose
 - [x] 步驟 6：搬移 scripts
 - [x] 步驟 7：測試
+- [x] 步驟 5 補充：`Dockerfile` 拆成 `deps`、`chroma`、`api` 三個 stage
 - [ ] 在有 Docker 的機器驗證：volume 權限、healthcheck、啟動順序、還原
+- [ ] 在有 Docker 的機器驗證：只改 `app/` 的 code 再 `docker compose up -d --build`，`chroma` container 沒有重啟

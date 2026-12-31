@@ -1,4 +1,5 @@
-FROM python:3.12-slim
+# Stages: deps (dependencies only) -> chroma (vector store server) and api (last, so the default).
+FROM python:3.12-slim AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 # Use the base image's Python. One downloaded by uv would land in /root, which the app user cannot read.
 ENV UV_PYTHON_DOWNLOADS=never
@@ -15,6 +16,18 @@ RUN groupadd --gid 10001 app \
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
+
+# Chroma server, from the same locked chromadb package as the API's client. It has no application
+# code, so a code change does not rebuild this image and restart the server.
+FROM deps AS chroma
+ENV HOME=/home/app \
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1
+USER app
+EXPOSE 8000
+CMD ["chroma", "run", "--path", "/app/chroma_data", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM deps AS api
 COPY . .
 RUN uv sync --locked --no-dev
 

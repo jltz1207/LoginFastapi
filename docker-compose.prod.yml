@@ -45,18 +45,20 @@ services:
       # First start downloads the reranker model and runs migrations.
       start_period: 120s
 
-  # The only container that opens the Chroma files. It runs the API image, so the server version
-  # always matches the client and the volume keeps its owner (uid 10001).
+  # The only container that opens the Chroma files. Its image is the `chroma` stage of the
+  # Dockerfile, so the server version always matches the client and the volume keeps its owner
+  # (uid 10001). When API_IMAGE names a pushed image, set CHROMA_IMAGE to one built with it.
   # No ports: the server has no authentication, so only the API container may reach it.
   chroma:
-    build: .
-    image: ${API_IMAGE:-asistai-chroma:latest}
+    build:
+      context: .
+      target: chroma
+    image: ${CHROMA_IMAGE:-asistai-chroma:latest}
     volumes:
       - loginapi-chroma:/app/chroma_data
     networks:
       - loginapi-network
     restart: unless-stopped
-    command: ["chroma", "run", "--path", "/app/chroma_data", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=5)"]
       interval: 10s
