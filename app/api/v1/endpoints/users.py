@@ -167,7 +167,7 @@ async def change_email(user: UserEmailUpdate, db: AsyncSession = Depends(get_db)
     ensure_current_password(user.current_password, exist_user)
     check_email = (await db.execute(select(User).where(User.id != user.id, User.email == user.email))).scalars().first()
     if check_email:
-        raise HTTPException(status_code=500, detail="Used email")
+        raise HTTPException(status_code=409, detail="Used email")
     exist_user.email = user.email
     await db.commit()
     return exist_user

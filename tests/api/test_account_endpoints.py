@@ -199,6 +199,16 @@ def test_change_email_returns_the_saved_user(api, alice):
     assert response.json()["email"] == api.get_user(alice).email == "new@example.com"
 
 
+def test_change_email_to_a_used_one_is_409(api, alice):
+    api.add_user(api.add_tenant("globex"), "bob")
+    response = api.post("/email", {
+        "id": str(alice), "email": "bob@example.com", "current_password": PASSWORD,
+    }, api.token("alice"))
+
+    assert response.status_code == 409, response.text
+    assert api.get_user(alice).email == "alice@example.com"
+
+
 def test_change_password_switches_the_login_password(api, alice):
     response = api.post("/password", {
         "id": str(alice), "password": "brand new", "current_password": PASSWORD,
