@@ -42,6 +42,9 @@ FALLBACK_LLM_API_KEY_2=...
 SQL_ECHO=false                     # true logs every SQL statement; bound parameters stay hidden
 EMBEDDING_PROVIDE_TYPE=GEMINI
 EMBEDDING_MODEL=gemini-embedding-001
+CHROMA_HOST=                       # empty: in-process PersistentClient; set: connect to a Chroma server (compose sets `chroma`)
+CHROMA_PORT=8000
+CHROMA_TIMEOUT_SECONDS=30
 COLLECTION_NAME=user_knowledge_base
 PARTITION_METHOD=3                 # 1=global collection, 2=one-per-user, 3=one-per-tenant
 GRAPH_STRATEGY=4                   # 4=ROUTED (default), 2=SEARCH (LOOKUP only, kill switch)
@@ -105,7 +108,8 @@ Prompt objects live in `app/rag/prompts/` as module-level constants (e.g. `CONDE
 
 ### Vector Store (`app/vectorstore/`)
 
-- `get_chroma_db()` — `@lru_cache` singleton `chromadb.PersistentClient`
+- `get_chroma_db()` — `@lru_cache` singleton client from `create_chroma_client()`: `HttpClient` when `CHROMA_HOST` is set (the compose files run a separate `chroma` service), otherwise a `PersistentClient` on `CHROMA_PERSIST_DIRECTORY`. Never open the same directory from two processes.
+- `StoreIndexer.add_documents()` writes in batches of `ADD_BATCH_SIZE` (500): the server rejects large requests with "Payload too large"
 - `Collection_manager` — wraps the client; `get_or_create_collection(user_id)` returns a LangChain `Chroma` object using `EmbeddingFactory`
 - `PARTITION_METHOD=3` (default): each tenant gets its own collection named `{COLLECTION_NAME}_{EMBEDDING_VERSION}_{tenant_id}`
 - `PARTITION_METHOD=2`: each user gets their own collection named `{COLLECTION_NAME}_{EMBEDDING_VERSION}_{user_id}`
@@ -119,9 +123,9 @@ Ingestion runs in the background (`app/ingestion/`). The upload endpoint only va
 - **Upload** (returns **202**): `get_owned_knowledge_base()` → extension check (`base_loader.SUPPORTED_EXTENSIONS`: `pdf`, `md`; no `docx` loader exists) → 10 MB limit → `upload_file()` → insert `Document(status=PENDING)` → `notify_ingestion_worker()`.
 - **Status**: `GET /api/v1/knowledgeBases/documents/{document_id}`, scoped to the caller's tenant + user (404 otherwise). Returns `status`, `error_message`, `chunk_count`, `indexed_at`, `has_summary`.
 - **Queue**: the `documents` table itself (`app/ingestion/repository.py`). The worker claims a `PENDING` row with `FOR UPDATE SKIP LOCKED` and bumps `attempt_count`. Every later write is fenced on `status = PROCESSING AND attempt_count = <claimed>`. A `PROCESSING` row older than `INGESTION_LEASE_SECONDS` is requeued, or set to `FAILED` after `INGESTION_MAX_ATTEMPTS`.
-- **Worker** (`app/ingestion/worker.py`): an asyncio loop started by `ingestion_worker_lifespan()` **inside the API process**. It runs there on purpose: BM25 invalidation (`app/vectorstore/events.py`) only reaches the same process, and Chroma is a local `PersistentClient`. Set `INGESTION_WORKER_ENABLED=false` to turn it off.
+- **Worker** (`app/ingestion/worker.py`): an asyncio loop started by `ingestion_worker_lifespan()` **inside the API process**. It runs there on purpose: BM25 invalidation (`app/vectorstore/events.py`) only reaches the same process. It checks the Chroma heartbeat before claiming, so an outage uses up no attempt. Set `INGESTION_WORKER_ENABLED=false` to turn it off.
 - **Processing** (`process_document()` in `app/ingestion/processor.py`): takes only `document_id` and reads tenant / user / kb / storage key from the DB row. Steps: download → `base_loader.load()` → `raw_text` (cleaned loader output, not joined chunks) → chunk → summary → `StoreIndexer.delete_document_chunks()` → `StoreIndexer.add_documents(ids=["{document_id}:{i}"])` → `INDEXED` + `indexed_at`.
-  - Any exception sets `FAILED` with `error_message` and deletes the document's chunks.
+  - Any exception sets `FAILED` with `error_message` and deletes the document's chunks. Exception: a connection error (`httpx.TransportError`) puts the row back to `PENDING` until `INGESTION_MAX_ATTEMPTS` is reached.
   - Chroma is written last, so chunks are searchable before `INDEXED` only for one DB commit.
   - Chunk metadata carries `document_id`. Re-runs delete and then upsert, so they never duplicate chunks.
 - **Summary** (`app/ingestion/summarizer.py`): map-reduce over `raw_text` with `LLMFactory.get_model()` and the `DOCUMENT_SUMMARY_*_PROMPT` constants. A summary failure does **not** fail the document: it is still `INDEXED`, with `summary` NULL (GLOBAL skips it) and `error_message` set to `summary failed: ...`. If a summary already exists, a retry skips generating it.
@@ -131,5 +135,6 @@ Ingestion runs in the background (`app/ingestion/`). The upload endpoint only va
 
 1. `load_dotenv(".env.{APP_ENV}")` — must run first so `LANGCHAIN_*` vars reach `os.environ` before LangChain imports
 2. `setup_logging()` — configures structlog
-3. `checkpointer_lifespan()` — opens the async Postgres checkpointer connection and runs `saver.setup()` (creates LangGraph checkpoint tables)
-4. `ingestion_worker_lifespan()` — starts the background ingestion loop; on shutdown it is cancelled, and a document cut off mid-run is requeued once its lease expires
+3. `get_chroma_db()` — connects to Chroma; with `CHROMA_HOST` set, an unreachable server stops the startup
+4. `checkpointer_lifespan()` — opens the async Postgres checkpointer connection and runs `saver.setup()` (creates LangGraph checkpoint tables)
+5. `ingestion_worker_lifespan()` — starts the background ingestion loop; on shutdown it is cancelled, and a document cut off mid-run is requeued once its lease expires

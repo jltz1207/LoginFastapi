@@ -8,6 +8,7 @@ from app.core.logging import setup_logging  # must be first — configures root 
 
 setup_logging()
 
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.security import HTTPBearer
@@ -18,10 +19,14 @@ from app.middleware.request_logger import RequestLoggerMiddleware
 from app.models import Base  # Import to register models
 from app.agent.persistence.client import checkpointer_lifespan
 from app.ingestion.worker import ingestion_worker_lifespan
+from app.vectorstore.client import get_chroma_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Connect here instead of on the first search, which would do it on the event loop.
+    # With CHROMA_HOST set, an unreachable server stops the startup.
+    await asyncio.to_thread(get_chroma_db)
     async with checkpointer_lifespan(), ingestion_worker_lifespan():
         yield
 

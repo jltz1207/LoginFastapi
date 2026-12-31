@@ -93,16 +93,15 @@ def main() -> None:
 
     load_dotenv(f".env.{os.getenv('APP_ENV', 'dev')}")
 
-    import chromadb
-
     from app.core import settings
+    from app.vectorstore.client import chroma_location, create_chroma_client
 
     # PersistentClient creates the directory if it is missing, which would turn a wrong
     # path (e.g. running from the wrong cwd) into a silent "nothing to migrate".
-    if not os.path.isdir(settings.CHROMA_PERSIST_DIRECTORY):
+    if not settings.CHROMA_HOST and not os.path.isdir(settings.CHROMA_PERSIST_DIRECTORY):
         raise SystemExit(f"Chroma directory not found: {os.path.abspath(settings.CHROMA_PERSIST_DIRECTORY)}")
-    client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIRECTORY)
-    print(f"chroma: {settings.CHROMA_PERSIST_DIRECTORY}  base: {settings.COLLECTION_NAME}  version: {settings.EMBEDDING_VERSION}")
+    client = create_chroma_client()
+    print(f"chroma: {chroma_location()}  base: {settings.COLLECTION_NAME}  version: {settings.EMBEDDING_VERSION}")
     migrate(client, settings.COLLECTION_NAME, settings.EMBEDDING_VERSION, apply=args.apply, batch_size=args.batch_size)
 
 

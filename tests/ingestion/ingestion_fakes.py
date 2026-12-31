@@ -114,6 +114,13 @@ class FakeRepository:
         row.status, row.error_message = IngestionStatus.FAILED, error_message
         return True
 
+    async def release(self, document_id, attempt):
+        row = self._fenced(document_id, attempt)
+        if row is None:
+            return False
+        row.status = IngestionStatus.PENDING
+        return True
+
 
 class FakeSummarizer:
     def __init__(self, error: Exception | None = None):

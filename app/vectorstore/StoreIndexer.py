@@ -5,6 +5,10 @@ from langchain_core.vectorstores import VectorStoreRetriever
 from app.vectorstore.collection_manager import Collection_manager
 from app.vectorstore.events import notify_kb_changed
 
+# A Chroma server rejects large requests: 3000 chunks of 3072 dimensions failed with "Payload too
+# large", 2000 worked. client.get_max_batch_size() (5461) does not account for this.
+ADD_BATCH_SIZE = 500
+
 class StoreIndexer:
     def __init__(self, collection_manager: Collection_manager | None = None):
         self.collection_manager = collection_manager or Collection_manager()
@@ -37,7 +41,9 @@ class StoreIndexer:
             user_collection = self.collection_manager.get_or_create_collection(user_id=user_id, tenant_id=tenant_id)
             # langchain_chroma upserts, so deterministic ids make a re-run overwrite
             # instead of adding a second copy of every chunk.
-            user_collection.add_documents(chunks, ids=ids)
+            for start in range(0, len(chunks), ADD_BATCH_SIZE):
+                end = start + ADD_BATCH_SIZE
+                user_collection.add_documents(chunks[start:end], ids=ids[start:end] if ids else None)
         finally:
             # Notify even if the write failed midway: Chroma may hold a partial write.
             # Runs on the writing thread, after the write, so a cache rebuilt on notify

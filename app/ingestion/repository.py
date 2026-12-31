@@ -8,6 +8,7 @@
   Lease 過期被別人重新 claim 之後，舊 worker 的寫入會落空（回傳 False），不會蓋掉新結果。
 - **Lease 過期**：worker 中途死掉，row 會停在 `PROCESSING`。超過 lease 就退回 `PENDING`；
   已經試滿 `max_attempts` 次就改成 `FAILED`。
+- **Release**：遇到連線錯誤（例如 Chroma server 重啟）時，worker 主動把 row 退回 `PENDING` 重試。
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ class IngestionRepository(Protocol):
         self, document_id: uuid.UUID, attempt: int, *, chunk_count: int, token_count: int, error_message: str | None
     ) -> bool: ...
     async def mark_failed(self, document_id: uuid.UUID, attempt: int, error_message: str) -> bool: ...
+    async def release(self, document_id: uuid.UUID, attempt: int) -> bool: ...
 
 
 def claim_next_statement():
@@ -154,6 +156,13 @@ class SqlIngestionRepository:
         return await self._fenced_update(document_id, attempt, {
             "status": IngestionStatus.FAILED,
             "error_message": error_message,
+            "processing_started_at": None,
+        })
+
+    async def release(self, document_id: uuid.UUID, attempt: int) -> bool:
+        """Put a claimed row back in the queue. attempt_count stays, so retries are bounded."""
+        return await self._fenced_update(document_id, attempt, {
+            "status": IngestionStatus.PENDING,
             "processing_started_at": None,
         })
 

@@ -83,6 +83,29 @@ def test_loop_survives_a_failing_iteration():
     assert asyncio.run(go()) == record.id
 
 
+def test_nothing_is_claimed_while_the_vector_store_is_down():
+    record = make_record()
+    repo = FakeRepository(record)
+    processed = []
+    ready = False
+
+    async def process(document_id, attempt):
+        processed.append((document_id, attempt))
+
+    async def is_ready():
+        return ready
+
+    worker = IngestionWorker(repo, process, poll_interval=60, is_ready=is_ready)
+
+    for _ in range(5):
+        assert asyncio.run(worker.run_once()) is False
+    assert repo.rows[record.id].attempt_count == 0  # the outage used up no attempt
+
+    ready = True
+    assert asyncio.run(worker.run_once()) is True
+    assert processed == [(record.id, 1)]
+
+
 def test_claim_uses_skip_locked_and_bumps_attempt():
     sql = _sql(claim_next_statement())
 
@@ -130,12 +153,15 @@ def test_status_writes_are_fenced_by_attempt():
     asyncio.run(repo.mark_failed(doc_id, 2, "boom"))
     asyncio.run(repo.save_content(doc_id, 2, raw_text="t", page_count=1, summary=None))
 
+    asyncio.run(repo.release(doc_id, 2))
+
     for stmt in log:
         sql = _sql(stmt)
         assert f"documents.id = '{doc_id}'" in sql
         assert "documents.status = 'PROCESSING'" in sql
         assert "documents.attempt_count = 2" in sql
     assert "summary" not in _sql(log[2])  # None leaves an existing summary alone
+    assert "status='PENDING'" in _sql(log[3]) and "attempt_count=" not in _sql(log[3])
 
 
 def test_requeue_stale_fails_rows_out_of_attempts():
