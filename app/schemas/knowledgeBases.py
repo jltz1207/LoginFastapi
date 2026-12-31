@@ -1,15 +1,14 @@
 
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
-from pypika import Field
+from pydantic import BaseModel, StringConstraints
 
 # model create form
 class KnowledgeBaseCreateRequest(BaseModel):
     # user_id, handle by session
-    title:Optional[str] 
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 class KnowledgeBaseCreateResponse(BaseModel):
     id: UUID # Automatically validates that the client sent a real UUID string

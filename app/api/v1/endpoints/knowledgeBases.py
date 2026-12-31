@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from app.core.logging import get_logger
 from app.core.storage.fileStorage import delete_file, upload_file
 from app.ingestion.worker import notify_ingestion_worker
 from app.db.session import get_db
@@ -21,34 +21,40 @@ from app.services import deletionService
 from app.services.knowledgeBaseService import get_owned_knowledge_base
 from fastapi import Response, UploadFile
 
+logger = get_logger(__name__)
+
 router = APIRouter(tags=["KnowledgeBases"])
+
+# Exception text goes to the log only: it can hold SQL, hosts or storage paths.
+INTERNAL_ERROR_DETAIL = "Internal server error"
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 @router.post("/create", response_model=KnowledgeBaseCreateResponse)
 async def createKnowledgeBase(requestModel: KnowledgeBaseCreateRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(getCurrentUser)):
 
   try:
-    trim_title = requestModel.title.strip()
-    get_title_stmt = select(AsistantKnowledgeBase).where(AsistantKnowledgeBase.user_id == current_user.id, AsistantKnowledgeBase.title == trim_title)
+    title = requestModel.title  # already trimmed and non-blank, see KnowledgeBaseCreateRequest
+    get_title_stmt = select(AsistantKnowledgeBase).where(AsistantKnowledgeBase.user_id == current_user.id, AsistantKnowledgeBase.title == title)
     exist_title = (await db.execute(get_title_stmt)).scalars().all()
     if exist_title:
-      raise HTTPException(status_code=500, detail=f"Title '{trim_title}' is used.")
+      raise HTTPException(status_code=409, detail=f"Title '{title}' is used.")
     new_kb = AsistantKnowledgeBase(
       user_id=current_user.id,
       tenant_id=current_user.tenant_id,
-      title=requestModel.title,
+      title=title,
     )
     db.add(new_kb)
     await db.commit()
     await db.refresh(new_kb)
     kb_pydantic = KnowledgeBaseCreateResponse.model_validate(new_kb)
-  except SQLAlchemyError as exc:
-    raise HTTPException(status_code=500, detail=f"Database error: {exc}") from exc
+  except HTTPException:
+    raise
   except Exception as exc:
-    raise HTTPException(status_code=500, detail=f"Error: {exc}") from exc
-     
-  
-  
+    logger.exception("knowledge_base.create_failed")
+    raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL) from exc
+
   return kb_pydantic
 
 @router.post("/upload", response_model=DocumentUploadResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -63,8 +69,10 @@ async def uploadDocument(file: UploadFile = File(...), knowledge_base_id: str = 
     if file_ext not in base_loader.SUPPORTED_EXTENSIONS:
       raise HTTPException(status_code=400, detail="File extension not allowed.")
 
-    file_bytes = await file.read()
-    if len(file_bytes) > 10 * 1024 * 1024: # 10 MB
+    # `size` can be None, so the read is capped too: one byte over the limit is enough to know.
+    too_large = file.size is not None and file.size > MAX_UPLOAD_BYTES
+    file_bytes = b"" if too_large else await file.read(MAX_UPLOAD_BYTES + 1)
+    if too_large or len(file_bytes) > MAX_UPLOAD_BYTES:
       raise HTTPException(status_code=400, detail="File size is too large. Limit: 10MB.")
 
     # Stored before the row exists: the worker reads the file back from storage.
@@ -101,10 +109,9 @@ async def uploadDocument(file: UploadFile = File(...), knowledge_base_id: str = 
     response = DocumentUploadResponse(success=True, message="upload accepted", document=response_doc)
   except HTTPException:
     raise
-  except SQLAlchemyError as exc:
-    raise HTTPException(status_code=500, detail=f"Database error: {exc}") from exc
   except Exception as exc:
-    raise HTTPException(status_code=500, detail=f"Error: {exc}") from exc
+    logger.exception("document.upload_failed", knowledge_base_id=knowledge_base_id)  # not kb.id: a failed commit expires kb
+    raise HTTPException(status_code=500, detail=INTERNAL_ERROR_DETAIL) from exc
   finally:
     if stored and stored.get("storage_key"):
       # No row points at the file, so nothing would ever read or delete it.
