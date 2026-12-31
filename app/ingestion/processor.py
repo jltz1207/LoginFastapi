@@ -1,4 +1,4 @@
-"""處理一份已 claim 的文件：`PROCESSING` → `INDEXED` / `FAILED`。
+"""處理一份已 claim 的文件：`PROCESSING` → `INDEXED` / `FAILED`，連線錯誤時退回 `PENDING`。
 
 順序刻意把「寫 Chroma」放在最後，緊接著就標 `INDEXED`，讓 chunk 已可檢索但 row 還不是
 `INDEXED` 的時間只剩一次 DB commit，不用改任何 retrieval filter：
@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import httpx
 from langchain_core.documents import Document as LCDocument
 
 from app.core.config import settings
@@ -141,6 +142,14 @@ async def process_document(document_id: uuid.UUID, attempt: int, deps: Ingestion
                 )
             except Exception:
                 log.exception("ingestion.cleanup_failed")
+        # A service we depend on (e.g. a restarting Chroma server) is unreachable: the document
+        # itself is fine, so retry. The next run deletes any chunk left behind here.
+        if isinstance(exc, httpx.TransportError) and attempt < settings.INGESTION_MAX_ATTEMPTS:
+            if not await deps.repository.release(document_id, attempt):
+                log.warning("ingestion.lease_lost", step="release")
+                return None
+            log.warning("ingestion.released_for_retry")
+            return IngestionStatus.PENDING
         if not await deps.repository.mark_failed(document_id, attempt, _error_message("", exc)):
             log.warning("ingestion.lease_lost", step="mark_failed")
             return None

@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 
+import httpx
 from langchain_core.documents import Document as LCDocument
 
 from app.ingestion.processor import ERROR_MESSAGE_MAX_CHARS, build_raw_text, chunk_id, process_document
@@ -243,3 +244,41 @@ def test_build_raw_text_does_not_mutate_pages():
     build_raw_text(pages)
 
     assert pages[0].page_content == "line one\nline two.\n\n\n\nnext"
+
+
+class _UnreachableIndexer(StoreIndexer):
+    """Chroma goes away for the first `failures` calls, then comes back."""
+
+    def __init__(self, failures: int):
+        super().__init__(collection_manager=SharedCollectionManager())
+        self.failures = failures
+
+    def delete_document_chunks(self, *args, **kwargs):
+        if self.failures:
+            self.failures -= 1
+            raise httpx.ConnectError("connection refused")
+        super().delete_document_chunks(*args, **kwargs)
+
+
+def test_connection_error_releases_the_document_and_the_retry_succeeds():
+    record, repo, storage = _setup(words(200))
+    summarizer = FakeSummarizer()
+    # Two failures: the write itself and the cleanup after it.
+    deps = make_deps(repo, indexer=_UnreachableIndexer(failures=2), storage=storage, summarizer=summarizer)
+
+    assert _run(record.id, deps) == IngestionStatus.PENDING
+    assert repo.rows[record.id].status == IngestionStatus.PENDING
+
+    assert _run(record.id, deps) == IngestionStatus.INDEXED
+    assert repo.rows[record.id].attempt_count == 2
+    assert len(summarizer.calls) == 1  # the summary of the first run is reused
+
+
+def test_connection_error_on_the_last_attempt_marks_failed():
+    record, repo, storage = _setup(words(200))
+    deps = make_deps(repo, indexer=_UnreachableIndexer(failures=100), storage=storage)
+
+    results = [_run(record.id, deps) for _ in range(3)]  # INGESTION_MAX_ATTEMPTS
+
+    assert results == [IngestionStatus.PENDING, IngestionStatus.PENDING, IngestionStatus.FAILED]
+    assert "ConnectError" in repo.rows[record.id].error_message

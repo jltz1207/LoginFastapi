@@ -19,19 +19,23 @@ services:
     env_file:
       - ${ENV_FILE:-.env.prod}
     volumes:
-      - loginapi-chroma:/app/chroma_data
       - loginapi-storages:/app/storages
       - loginapi-flashrank:/home/app/.cache/flashrank
     networks:
       - loginapi-network
+    environment:
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
     depends_on:
+      chroma:
+        condition: service_healthy
       loginapi-postgres:
         condition: service_healthy
         # With an external database (RDS), loginapi-postgres is not started; see its profile.
         required: false
     restart: unless-stopped
-    # One process only: Chroma's PersistentClient and the in-process ingestion worker
-    # cannot be shared between processes, so no --workers.
+    # One process only: BM25 cache invalidation (app/vectorstore/events.py) does not reach other
+    # processes, so no --workers.
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/healthcheck', timeout=5)"]
@@ -40,6 +44,25 @@ services:
       retries: 3
       # First start downloads the reranker model and runs migrations.
       start_period: 120s
+
+  # The only container that opens the Chroma files. It runs the API image, so the server version
+  # always matches the client and the volume keeps its owner (uid 10001).
+  # No ports: the server has no authentication, so only the API container may reach it.
+  chroma:
+    build: .
+    image: ${API_IMAGE:-asistai-chroma:latest}
+    volumes:
+      - loginapi-chroma:/app/chroma_data
+    networks:
+      - loginapi-network
+    restart: unless-stopped
+    command: ["chroma", "run", "--path", "/app/chroma_data", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
 
   # Started only with `--profile local-db`. Leave it off when DATABASE_URL points at RDS.
   loginapi-postgres:

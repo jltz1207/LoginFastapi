@@ -4,7 +4,7 @@ A FastAPI backend for a knowledge-base assistant. Users upload documents (PDF, M
 
 - API: FastAPI + SQLAlchemy (async, PostgreSQL via psycopg)
 - Agent: LangGraph, with conversation state stored in PostgreSQL (`AsyncPostgresSaver`)
-- Vector store: ChromaDB `PersistentClient` (`./chroma_data`)
+- Vector store: ChromaDB. Local runs use a `PersistentClient` (`./chroma_data`); Docker Compose runs a separate `chroma` server (`CHROMA_HOST`)
 - Ingestion: an asyncio worker inside the API process (`app/ingestion/`)
 
 For architecture details, see [CLAUDE.md](CLAUDE.md) and [docs/README.md](docs/README.md).

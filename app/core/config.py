@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
 
     # ChromaDB settings
+    # Empty: Chroma runs inside this process on CHROMA_PERSIST_DIRECTORY (local development).
+    # Set: connect to a Chroma server, and CHROMA_PERSIST_DIRECTORY is not used.
+    CHROMA_HOST: str = ""
+    CHROMA_PORT: int = 8000
+    CHROMA_TIMEOUT_SECONDS: float = 30.0
     CHROMA_PERSIST_DIRECTORY: str = "./chroma_data"
     EMBEDDING_MODEL: str = "gemini-embedding-001"
     GEMINI_API_KEY:str  =""

@@ -169,3 +169,24 @@ def test_cancelled_request_still_notifies_only_after_the_write_finishes():
     asyncio.run(run())
 
     assert log == ["write-start", "write-end", "notify:kb"]
+
+
+def test_large_documents_are_written_in_batches_and_notify_once():
+    log: list[str] = []
+    recorder = _Recorder(log)
+    events.on_kb_changed(recorder.on_changed)
+    batches = []
+
+    class _Collection:
+        def add_documents(self, docs, ids=None):
+            batches.append(([d.page_content for d in docs], ids))
+
+    indexer = StoreIndexer(collection_manager=_Manager(_Collection()))
+    docs = _docs(*["kb"] * 1200)
+
+    indexer.add_documents(docs, tenant_id="t", user_id="u", ids=[f"d:{i}" for i in range(1200)])
+
+    assert [len(texts) for texts, _ in batches] == [500, 500, 200]
+    assert [text for texts, _ in batches for text in texts] == [d.page_content for d in docs]
+    assert [i for _, ids in batches for i in ids] == [f"d:{i}" for i in range(1200)]
+    assert recorder.calls == [("t", "u", "kb")]

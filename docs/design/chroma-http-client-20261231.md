@@ -1,5 +1,5 @@
 ---
-status: backlog
+status: in-progress
 ---
 
 # Chroma 改成獨立 service，API 用 HttpClient 連線
@@ -8,12 +8,14 @@ status: backlog
 |---|---|
 | Author | `Jason` |
 | Created | 2026-12-31 |
-| Branches | `master` |
+| Branches | `master`<br>`feature/chroma-http-client` |
 | Base commit | `afa67d6` |
 | Sessions | `c1709d61-92d5-443c-99e9-15b9832584de` |
 
 > 查證日期：2026-12-31。Windows 11、Python 3.12、chromadb 1.5.9、langchain-chroma 1.1.0。
 > 實測用臨時資料，沒有碰專案的資料。Server 用 `chroma run` 在本機啟動，**Docker 相關的部分都未實測**（測試機沒有 Docker）。
+
+> 狀態：**Phase 1 的 code 和測試已完成。Docker 驗證尚未進行，見「待辦」。**
 
 ## Context
 
@@ -94,7 +96,7 @@ flowchart LR
 檔案：`app/main.py` 的 `lifespan`
 
 - 現在第一次檢索時才建立 client，而且是在 event loop 上執行（`HybridRetriever.get_retriever()`）。換成 `HttpClient` 後會卡住約 0.4 秒。
-- 改成在 `lifespan` 用 `asyncio.to_thread(get_vector_store_indexer)` 先建立，連不上就啟動失敗。
+- 改成在 `lifespan` 用 `asyncio.to_thread(get_chroma_db)` 先建立，連不上就啟動失敗。
 - [0004-get-retriever-stays-sync](../decisions/0004-get-retriever-stays-sync-20261007.md) 已經預期這個情況，結論不變：`get_retriever()` 維持 sync。
 
 ### 步驟 4：Chroma 暫時斷線時不要標成 FAILED
@@ -146,7 +148,7 @@ flowchart TD
 - Client 選擇：有、沒有 `CHROMA_HOST`，以及 timeout 有生效。
 - 分批：1200 個 chunk 分成 3 批（500 + 500 + 200），只通知一次。
 - Worker：heartbeat 失敗時不 claim；連線錯誤退回 `PENDING`；用完次數才 `FAILED`。
-- Integration：CI 啟動一個 `chroma run`，跑一次寫入、查詢、刪除。
+- 真實 server：測試自己啟動 `chroma run`，驗證接手 `PersistentClient` 的資料、3000 個 chunk、server 重啟後繼續使用。CI 的 unit job 會一起跑。
 
 ---
 
@@ -193,11 +195,11 @@ Phase 1 完成後**還不能**直接加 `--workers`：
 
 ## 待辦
 
-- [ ] 步驟 1：設定和 client
-- [ ] 步驟 2：分批寫入
-- [ ] 步驟 3：啟動時先連線
-- [ ] 步驟 4：斷線重試
-- [ ] 步驟 5：Compose
-- [ ] 步驟 6：搬移 scripts
-- [ ] 步驟 7：測試
+- [x] 步驟 1：設定和 client
+- [x] 步驟 2：分批寫入
+- [x] 步驟 3：啟動時先連線
+- [x] 步驟 4：斷線重試
+- [x] 步驟 5：Compose
+- [x] 步驟 6：搬移 scripts
+- [x] 步驟 7：測試
 - [ ] 在有 Docker 的機器驗證：volume 權限、healthcheck、啟動順序、還原

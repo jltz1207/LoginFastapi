@@ -11,17 +11,41 @@ services:
      - .:/app
      - /app/.venv/
      # Named volumes, because the container user (uid 10001) may not write to the host directory
-     - loginapi-chroma:/app/chroma_data
      - loginapi-storages:/app/storages
      - loginapi-flashrank:/home/app/.cache/flashrank
     networks:
      - loginapi-network
+    environment:
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
     depends_on:
+      chroma:
+        condition: service_healthy
       loginapi-postgres:
         condition: service_healthy
     # Apply Alembic migrations before starting, so a fresh pgdata volume gets its tables
     # --reload-dir app: watch only the backend code, not frontend/ (node_modules) under the bind mount
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app"
+  # Chroma server, run from the API image so server and client versions always match.
+  chroma:
+    build: .
+    image: loginapi-chroma:v2
+    container_name: loginapi-chroma-v2
+    ports:
+     # Localhost only, for running scripts on the host: the server has no authentication.
+     - "127.0.0.1:8001:8000"
+    volumes:
+     - loginapi-chroma:/app/chroma_data
+    networks:
+     - loginapi-network
+    restart: always
+    command: ["chroma", "run", "--path", "/app/chroma_data", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
   loginapi-postgres:
     image: postgres:16-alpine
     container_name: loginapi-postgres-v2
